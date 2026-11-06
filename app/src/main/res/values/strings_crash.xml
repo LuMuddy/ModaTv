@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 崩溃页（CrashActivity，跑在 :crash 进程）。文案固定中文，与全局一致，不随系统语言变 -->
+    <string name="crash_title">应用崩溃了</string>
+    <string name="crash_thread">线程：%1$s</string>
+    <string name="crash_stack_label">崩溃堆栈</string>
+    <string name="crash_stack_truncated">堆栈过长，已截断；完整内容见 logcat</string>
+    <string name="crash_hint">按「确定」重新打开应用，按「返回」退出</string>
+</resources>

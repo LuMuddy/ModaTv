@@ -3,6 +3,7 @@ package com.moda.tv
 import android.app.Application
 import com.moda.tv.data.Api
 import com.moda.tv.data.Auth
+import com.moda.tv.data.Crash
 import com.moda.tv.data.local.AuthSessionStoreImpl
 import com.moda.tv.data.local.DeviceFingerprint
 import kotlinx.coroutines.runBlocking
@@ -19,6 +20,13 @@ class ModaApp : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+        // 崩溃页跑在 :crash 进程里（Application 每个进程各建一次）。那里只要渲染一屏文字，
+        // 读 DataStore / 算指纹 / 装崩溃处理器一步都别做——它是在主进程崩溃之后才被拉起来的，
+        // 多做的每一步都可能让它再崩一次，用户看到的就是黑屏。
+        if (Crash.isCrashProcess()) return
+        // 排在最前：下面那几步（读 DataStore、算指纹）本身也可能在启动期崩，
+        // 崩溃兜底晚一步接，就白白丢掉最需要看的那一类崩溃。
+        Crash.install(this)
         // 指纹先就位：兑换授权码时它是请求里唯一的身份，晚一步就是一个空指纹的请求
         Api.FP = DeviceFingerprint.of(this)
         val store = AuthSessionStoreImpl.create(this)

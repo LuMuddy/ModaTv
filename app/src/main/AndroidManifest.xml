@@ -26,6 +26,18 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.ModaTv">
 
+        <!-- 崩溃页单独跑在 :crash 进程：主进程崩溃后必须被杀掉，同进程的 Activity 拉不起来。
+             exported=false：只有本应用能拉起它，外部应用无法伪造一屏假崩溃。
+             excludeFromRecents：崩溃屏不该出现在最近任务里被当成正常界面。
+             不需要任何存储权限：堆栈是画在屏幕上的，不落文件。 -->
+        <activity
+            android:name=".ui.CrashActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:process=":crash"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:screenOrientation="landscape" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
