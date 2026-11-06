@@ -549,11 +549,18 @@ object Repo {
         return Regex("\\d+").find(raw)?.value?.toIntOrNull() ?: 0
     }
 
-    /** 档位 → 播放直链（内部拼文件名再打 vkey） */
-    suspend fun playLink(tier: Tier): PlayLink = playLinkSeg(tier, -1)
+    /**
+     * 档位 → 播放直链（内部拼文件名再打 vkey）。
+     *
+     * [blacklistOnFail] 是给「直链过期后原地刷新」那条路的旁路（TvViewModel.refreshPlayLink）：
+     * 那次请求要的是用户**正在看**的这一档，一次网络抖动把它拉黑，清晰度列表里就凭空少一档，
+     * 还会顺手把下一次选档降级。刷新失败应该保持原状态，而不是把档位判死。
+     */
+    suspend fun playLink(tier: Tier, blacklistOnFail: Boolean = true): PlayLink =
+        playLinkSeg(tier, -1, blacklistOnFail)
 
     /** 老片分片档的第 seg 片直链 */
-    suspend fun playLinkSeg(tier: Tier, seg: Int): PlayLink {
+    suspend fun playLinkSeg(tier: Tier, seg: Int, blacklistOnFail: Boolean = true): PlayLink {
         val fn = fileNameFor(tier, seg)
         val json = try {
             Api.vkey(fn)
@@ -561,7 +568,8 @@ object Repo {
             // vkey 失败 = 该档位实测取不到链接，拉黑后它会从清晰度列表消失，
             // 下次 episodeInfo/选档就会自动降级到下一个可用档位。
             // 抛的仍是 ApiException（上层 catch 语义不变），但带的是错误码，文案由 ErrorText 决定。
-            blacklistTier(tier)
+            // 刷新旁路不拉黑：它问的是用户正在看的档位，不能因为一次失败就判它死
+            if (blacklistOnFail) blacklistTier(tier)
             throw ApiException(asAppError(e), e)
         }
         // hls_url 只在 a=info 的响应里，vkey 响应没有这个字段；分片档按 seg 拼整片 m3u8 没有意义，
@@ -571,7 +579,7 @@ object Repo {
         val link = Parser.playLink(json, fn, hls)
         // 拿到 200 但 url 为空，同样是这一档位实测取不到，一并拉黑
         if (link.url.isBlank()) {
-            blacklistTier(tier)
+            if (blacklistOnFail) blacklistTier(tier)
             Log.w(TAG, "播放链接为空（$fn），档位已拉黑")
             throw ApiException(AppError.EmptyPlayUrl)
         }

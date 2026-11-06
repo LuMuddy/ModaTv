@@ -1,5 +1,6 @@
 package com.moda.tv.ui
 
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -206,6 +211,18 @@ private const val TierHintMs = 2_500L
 private const val HasPlayedThresholdMs = 5_000L
 
 /**
+ * 离开播放页多久之后，判定手上这条直链大概率已经过期。
+ *
+ * vkey 按小时计有效期，取 20 分钟是最保守的一档：短于它的离开（切后台调设置、
+ * 按一下 Home 又回来、切到别的应用看一眼）不重建引擎，别为一个大概率还有效的地址
+ * 白黑一次屏；长于它——也就是电视真被关掉、盒子进了待机——基本必然跨过有效期。
+ *
+ * 这里判的是「用户离开了多久」，不是「地址还剩多久」：客户端拿不到 vkey 的签发时间，
+ * 与其猜，不如在返回的那一刻统一换一条新的。
+ */
+private const val StaleLinkThresholdMs = 20 * 60 * 1000L
+
+/**
  * 拿到 ExoEngine 内部的 ExoPlayer 实例。
  *
  * 这是一处**被迫的反射**，不是随手写的取巧：PlayerEngine 接口没有暴露「播放器实例」
@@ -323,6 +340,14 @@ fun PlayerScreen(
     onProgress: (Long, Long) -> Unit,
     onEnded: () -> Unit,
     onBack: () -> Unit,
+    /**
+     * 手上这条直链可能已经过期时喊一声（息屏/待机回来，或播放器报 Source 错）。
+     *
+     * 返回 true = 调用方已经发起换链，播放页先别落错误面板；false = 这个会话的额度用完了，
+     * 该走的兜底与报错照旧。闸门放在 TvViewModel 而不是这里：换 url 会重建本页的状态，
+     * 记在本页的计数器活不过一次重建。
+     */
+    onStaleUrl: () -> Boolean = { false },
     // 可选兜底流：默认不启用，仅当 MP4 直链起播失败时切过去重播一次
     hlsUrl: String? = null,
     // 选集浮层用的集数表；为空时选集槽位自动隐藏
@@ -503,6 +528,35 @@ fun PlayerScreen(
      */
     val engine = remember(playUrl, attempt, effectiveCore, hardware) {
         PlayerEngines.create(context, coreKeyOf(effectiveCore), hardware)
+    }
+
+    /**
+     * 息屏 / 待机回来时，手上这条直链多半已经过期（vkey 按小时计）。
+     *
+     * 为什么不用定时器续签：CEC 待机后进程会被冻结、协程停摆，delay 根本不推进，
+     * 「每 30 分钟刷新一次」在用户第二天开机时从来没跑过。生命周期事件才是准的：
+     * ON_STOP 记下离开时刻，ON_START 判这次离开是否超过 [StaleLinkThresholdMs]。
+     */
+    val staleUrl = rememberUpdatedState(onStaleUrl)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var leftAtMs = 0L
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> leftAtMs = SystemClock.elapsedRealtime()
+                Lifecycle.Event.ON_START -> {
+                    val away = if (leftAtMs > 0L) SystemClock.elapsedRealtime() - leftAtMs else 0L
+                    // 刷新失败不拦人：旧地址还能放就继续放，真过期了播放器会自己报错，走 onError 那条路
+                    if (away > StaleLinkThresholdMs) staleUrl.value()
+                    leftAtMs = 0L
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        // 不摘的话每次重组都往 Activity 上多挂一个，回来一次就多刷一次链（AppRoot 里踩过同一个坑）
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // 没有集数表时 Episode 槽位不参与导航，焦点不能停在看不见的槽位上
@@ -717,7 +771,11 @@ fun PlayerScreen(
             }
 
             override fun onError(error: PlayerError) {
-                // 直链先挂且有 HLS 兜底时静默切换：保住能看，比先弹报错体验好
+                // 1) 地址过期优先于换流：Source 类错先原地换一条新直链（换 url 会让本 effect 重建）。
+                //    闸门在 ViewModel 里，额度用完返回 false，那时才轮到下面的 HLS 兜底与错误面板。
+                //    顺序不能反：过期时切 HLS 拿到的同样是过期地址，白费一次黑屏。
+                if (error is PlayerError.Source && staleUrl.value()) return
+                // 2) 直链先挂且有 HLS 兜底时静默切换：保住能看，比先弹报错体验好
                 if (!useHls && hlsUrl != null) {
                     val last = engine.positionMs
                     if (last > 0L) resumeFrom = last

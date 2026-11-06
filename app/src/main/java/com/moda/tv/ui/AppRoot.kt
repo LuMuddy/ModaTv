@@ -573,6 +573,8 @@ private fun PlayerRoute(vm: TvViewModel) {
                 vm.flushHistory()
                 vm.pop()
             },
+            // 息屏/待机回来或播放器撞上 403 时，重新要一条直链，进度原地续上
+            onStaleUrl = vm::refreshPlayLink,
             hlsUrl = state.hlsUrl,
             episodes = state.episodes,
             currentEpisodeIndex = state.episodeIndex,

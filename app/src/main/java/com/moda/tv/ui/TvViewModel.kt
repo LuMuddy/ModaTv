@@ -412,6 +412,16 @@ class TvViewModel(private val app: Context) : ViewModel() {
     private var lastDurMs = 0L
     private var lastWriteAt = 0L
 
+    /**
+     * 「直链过期自动换链」的会话级闸门。
+     *
+     * 每个播放会话只放行一次（见 [LINK_REFRESHES_PER_SESSION]），因为播放器报上来的
+     * [PlayerError.Source] 里混着会员/版权/地区这三种 403——对它们来说重打 vkey 拿到的
+     * 仍然是同一条不可播的地址，无限重建引擎的表现就是无限黑屏。
+     */
+    private var linkRefreshesLeft = 0
+    private var refreshingLink = false
+
     /** 已经处理过「播放结束」的 vid：片尾标记与 ExoPlayer 结束事件各来一次，必须只认一次 */
     private var endedVid: String? = null
 
@@ -1483,6 +1493,9 @@ class TvViewModel(private val app: Context) : ViewModel() {
         lastWriteAt = 0L
         // 换集/重进都要重新允许「播放结束」处理：旧 vid 的去重位不能带到新的播放会话
         endedVid = null
+        // 同理：新会话重新放行一次「地址过期自动换链」，上一次会话用掉的额度不带过来
+        linkRefreshesLeft = LINK_REFRESHES_PER_SESSION
+        refreshingLink = false
         // 完成结算的去重位同样要清：同一集重播必须能重新判定完成
         completedVids.clear()
         playerJob = viewModelScope.launch {
@@ -1650,6 +1663,56 @@ class TvViewModel(private val app: Context) : ViewModel() {
     }
 
     fun onTierChangeFromPlayer(tier: Tier) = changeTier(tier)
+
+    /**
+     * 直链过期后的原位续播：重打一次 vkey，把地址换成新的，进度原地接上。
+     *
+     * 为什么必须有这条路：vkey 按小时计有效期，而 [PlayerUi.Ready.url] 一旦装配好就再也不会变。
+     * 电视息屏 / 盒子待机几小时回来，Activity、播放器实例、断点全都还在，只有那条地址过期了；
+     * 用户一 seek 或者 m3u8 要拉下一个分片就撞 403（[PlayerError.Source]）。
+     *
+     * 为什么不写定时器续签：CEC 待机后进程会被冻结、协程停摆，delay 不推进，
+     * 「每 30 分钟刷新一次」在用户第二天开机时根本没跑过。所以只能由事件驱动——
+     * 播放页的 ON_START（回来时）和 onError（已经撞上过期时）各喊一次，见 PlayerScreen。
+     *
+     * 换地址等于换 PlayerScreen 里 engine 的 remember key，引擎会重建；而 resumeFrom
+     * 的 key 也是 url，所以只要这里给的是当前进度，画面就从原位置接上——与 [changeTier] 同一条路。
+     *
+     * @return 是否真的发起了刷新。false 表示闸门已用完或当前没有可换的目标，
+     *         播放页据此决定要不要继续往 HLS 兜底 / 错误面板走。
+     */
+    fun refreshPlayLink(): Boolean {
+        if (linkRefreshesLeft <= 0 || refreshingLink) return false
+        val snapshot = player as? PlayerUi.Ready ?: return false
+        val tier = snapshot.selectedTier ?: return false
+        refreshingLink = true
+        linkRefreshesLeft--
+        viewModelScope.launch {
+            try {
+                // 走不带拉黑的旁路：刷新失败不能把用户正在看的档位从清晰度列表里抹掉
+                val link = Repo.playLink(tier, blacklistOnFail = false)
+                val now = player as? PlayerUi.Ready ?: return@launch
+                // 期间换了集或换了档的结果优先，这一次的旧请求不许覆盖（与 changeTier 同款守卫）
+                if (now.vid != snapshot.vid || now.selectedTier?.fn != tier.fn) return@launch
+                player = now.copy(
+                    url = link.url,
+                    // hls_url 同样是签名地址，必须一起换，否则回落 HLS 又是一条死链
+                    hlsUrl = link.hlsUrl.ifBlank { null },
+                    // 用内存里的实时进度：盘上的断点按 5 秒节流写，会往回跳
+                    startPositionMs = lastPosMs.coerceAtLeast(0L),
+                )
+                Log.w("TvViewModel", "直链已按当前进度刷新：" + tier.fn)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 保持旧状态：停在旧画面上比推进错误页强，播放页那一侧还有 HLS 兜底
+                Log.w("TvViewModel", "直链刷新失败，保持原状态：" + e.message)
+            } finally {
+                refreshingLink = false
+            }
+        }
+        return true
+    }
 
     /**
      * 播放页切集：与连播走同一条路——替换栈顶的播放路由而不是压栈，
@@ -2046,6 +2109,15 @@ class TvViewModel(private val app: Context) : ViewModel() {
          * 若改成按窗口末尾判断，进度每秒上报一次就会变成每秒一次 HTTP。
          */
         const val DANMAKU_REFRESH_WITHIN_MS = 30_000L
+
+        /**
+         * 每个播放会话允许自动刷新直链的次数。
+         *
+         * 只给一次：PlayerError.Source 里混着「地址过期」和「会员/版权/地区 403」，
+         * 后者重打 vkey 拿到的还是同一条不可播地址，放开次数就是无限重建引擎 +
+         * 无限黑屏循环。第二次仍失败时错误面板上的重试、换清晰度留给用户自己点。
+         */
+        const val LINK_REFRESHES_PER_SESSION = 1
 
         /**
          * 下载进度的字节节流步长：累计又下了 256KB 才推一次进度。
