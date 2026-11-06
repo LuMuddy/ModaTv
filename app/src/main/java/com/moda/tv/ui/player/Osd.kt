@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +45,7 @@ import kotlin.math.roundToLong
 val OsdBottomInset = 148.dp
 
 /**
- * OSD 里可以用遥控器上下切换的一级入口。
+ * OSD 里的一级入口：控制条展开时左右键（也可用上下键）在它们之间移动。
  * 倍速与弹幕各自是独立入口，不再共用一个「设置」壳。
  * 片头/片尾是「一键记录」型入口：不展开面板，短按记录当前位置（重新按一次就是重新量）。
  */
@@ -65,12 +67,13 @@ enum class OsdSlot {
      * 一旦某个浮窗展开，它就成为最上层，左右键交给它自己的导航轴。
      * 所以这里不是「所有浮窗一律静默」——那会让横向档位条按左右毫无反应，
      * 用户看到一排按钮却推不动，只能靠上下键反着操作。
+     * 控制条这一层（L1）同理：它自己就是一排横向按钮，左右键先归它移焦点。
      */
     val horizontalPanel: Boolean
         get() = when (this) {
-            // 横向档位条：左右键与画面方向一致，就是换值
+            // 横向档位条：左右键与画面方向一致，只用来选档（确认键才生效）
             Speed, Aspect, Core, Decoder -> true
-            // 横滑选集条：左右键换集号，确认键才真正切集
+            // 横滑选集条：左右键移焦点，确认键才真正切集
             Episode -> true
             // 纵向列表：导航轴是上下，左右键在这层没有语义
             Quality, Danmaku -> false
@@ -80,8 +83,8 @@ enum class OsdSlot {
 }
 
 /**
- * 上下键的循环顺序就是这个列表的顺序。
- * 播放/暂停归确认键，快进快退归左右键，退出归返回键——它们都不占槽位。
+ * 左右键与上下键的循环顺序都是这个列表的顺序。
+ * 播放/暂停归确认键，快进快退归左右键（仅在 OSD 收起时），退出归返回键——它们都不占槽位。
  * 展开某个槽位的浮窗后，左右键按该浮窗的导航轴分派，见 [OsdSlot.horizontalPanel]。
  */
 val OsdSlots: List<OsdSlot> = listOf(
@@ -106,9 +109,9 @@ val OsdSlots: List<OsdSlot> = listOf(
  * 两者同时落在同一格上时都要能看见：白框画在蓝底上，勾标留在蓝底里。
  *
  * 为什么不再是「焦点 = 纯白底反白 + 深字」：反白是"把这一格涂掉"，
- * 于是焦点格附近永远没有第二层可读的信息，而倍速/比例/内核这类
- * 「左右键选中即生效」的档位条里，焦点与生效值天然就是同一格——
- * 用户从头到尾看不到"生效"这一层，等于选中态不存在（详见 ChipLabel 的注释）。
+ * 于是焦点格附近永远没有第二层可读的信息；而档位条是"左右只挪焦点、
+ * 确认才生效"，焦点与生效值本来就会分成两格，反白会把"正在用哪个"抹掉
+ * （详见 ChipLabel 的注释）。
  * 顺带也修掉了整排按钮在黑白之间来回闪的观感（3 米外看非常刺眼）。
  *
  * 文字一律近白：深字配浅底在电视上会变成"黑块"，与旁边的深底按钮来回跳。
@@ -138,10 +141,10 @@ fun chipStyle(focused: Boolean, selected: Boolean): ChipStyle = when {
 /**
  * 档位条上的一格：文字 + 生效勾标。
  *
- * 勾标是"生效值"的第二条通道，专门解决「焦点和生效永远同一格」的读法问题：
- * 倍速/比例的左右键是选中即生效，白框与勾会同时出现在那一格上——
- * 白框说"停在这"，勾说"已经在用这个"。两个信息缺一个，用户就会以为
- * 移动焦点只是预览、或者以为改值没生效。
+ * 勾标是"生效值"的第二条通道，与白框分工：
+ * 白框说"焦点停在这、还没确认"，勾说"这一格正在用"。
+ * 档位条里左右键只挪白框（不落盘），两者会落在不同格上，
+ * 少画一条用户就会以为移动焦点已经改了设置、或者以为确认了没反应。
  */
 @Composable
 internal fun ChipLabel(label: String, cs: ChipStyle, current: Boolean) {
@@ -177,7 +180,6 @@ fun formatClock(ms: Long): String {
 fun PlayerOsd(
     title: String,
     episodeLabel: String,
-    playing: Boolean,
     positionMs: Long,
     durationMs: Long,
     bufferedMs: Long,
@@ -214,6 +216,8 @@ fun PlayerOsd(
     // 片头/片尾记录：按剧存、不分集，0 表示还没记录
     introMs: Long = 0L,
     outroMs: Long = 0L,
+    // 「已记录」回执，由 PlayerScreen 在几秒后收走
+    markReceipt: MarkReceipt? = null,
 ) {
     val slots = visibleOsdSlots(episodes.isNotEmpty())
     Box(modifier.fillMaxSize()) {
@@ -287,6 +291,20 @@ fun PlayerOsd(
                     Spacer(Modifier.height(12.dp))
                 }
                 ProgressBar(positionMs, bufferedMs, durationMs, introMs, outroMs)
+                // 回执落在进度条和按钮之间：这是"刚发生了什么"的位置，
+                // 也正好压在工具栏上方，用户按完确认键的视线落点就在这里
+                markReceipt?.let { receipt ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(
+                            if (receipt.isIntro) R.string.player_mark_intro_saved
+                            else R.string.player_mark_outro_saved,
+                            formatClock(receipt.atMs),
+                        ),
+                        style = TvCaption,
+                        color = ItemTextColor,
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(formatClock(positionMs), style = TvCaption, color = ModaColors.Text)
@@ -513,6 +531,46 @@ fun PlayerErrorPane(message: String, retrying: Boolean, modifier: Modifier = Mod
             }
             Spacer(Modifier.height(14.dp))
             Text(stringResource(R.string.player_error_hint), style = TvCaption)
+        }
+    }
+}
+
+/**
+ * 一次「已记录」回执。
+ *
+ * 片头/片尾按确认键即落盘，而屏幕上唯一的变化是那格按钮的文字从「片头」变成时间——
+ * 3 米外没人会盯着工具栏看，于是"到底写进去没有"只能靠猜。
+ * 只带原始数据（哪一头、哪个位置），整句文案在渲染点用当前语言拼。
+ */
+data class MarkReceipt(val isIntro: Boolean, val atMs: Long)
+
+/**
+ * 暂停标。
+ *
+ * 这一层原来完全没有：暂停和"卡住了"长得一模一样，用户分不清该等还是该按。
+ * 画在画面正中、与 OSD 显隐无关——OSD 只占上下两端，中心本来就是空的，两套图标不会叠。
+ * 常驻而不是闪一下就收：闪一下的反馈在电视上常被读成"卡了一下"，
+ * 而暂停是一个持续状态，标识也该跟着状态一直在。
+ */
+@Composable
+fun PauseIndicator(modifier: Modifier = Modifier) {
+    val disc = CircleShape
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(96.dp)
+                .clip(disc)
+                .background(Color(0x99000000))
+                .border(2.dp, Color(0x4DFFFFFF), disc),
+            contentAlignment = Alignment.Center,
+        ) {
+            // 两条竖杠就是"暂停"的全部：不加文字、不加圆圈里的其它装饰，
+            // 这一层要的是 3 米外一眼认出，不是好看
+            Row {
+                Box(Modifier.width(13.dp).height(44.dp).background(ItemTextColor))
+                Spacer(Modifier.width(13.dp))
+                Box(Modifier.width(13.dp).height(44.dp).background(ItemTextColor))
+            }
         }
     }
 }

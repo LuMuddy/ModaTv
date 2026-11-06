@@ -23,7 +23,7 @@ import com.moda.tv.data.local.PlayerSpeedOptions
 import com.moda.tv.ui.theme.TvCaption
 
 /**
- * 倍速面板：横向一档一档，左右键换值，选中即生效（与画面方向一致）。
+ * 倍速面板：横向一档一档，左右键只挪焦点，确认键才生效（与画面方向一致）。
  * 单独成面板而不是塞进综合设置，是为了让遥控器上少一层嵌套。
  */
 @Composable
@@ -51,8 +51,8 @@ fun SpeedPanel(speed: Float, focusedIndex: Int) {
                         .border(cs.borderWidth, cs.border, chipShape)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    // 焦点（白框）与生效值（✓）是两个独立信号：左右键选中即生效，
-                    // 所以它们总是落在同一格上，只有同时画出来才不会互相吞掉
+                    // 焦点（白框）与生效值（✓）是两个独立信号：左右只挪白框、确认才落盘，
+                    // 于是"正要选的"和"正在用的"会分开落在两格，两层必须同时画出来
                     ChipLabel(option.label, cs, current)
                 }
                 Spacer(Modifier.width(8.dp))

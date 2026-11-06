@@ -23,7 +23,7 @@ import com.moda.tv.data.local.AspectMode
 import com.moda.tv.data.local.AspectModes
 import com.moda.tv.ui.theme.TvCaption
 
-/** 画面比例面板：左右键循环，选中即改 resizeMode，不重建播放器 */
+/** 画面比例面板：左右键只移焦点，确认键才改 resizeMode（不重建播放器） */
 @Composable
 fun AspectPanel(mode: AspectMode, focusedIndex: Int) {
     val shape = RoundedCornerShape(14.dp)

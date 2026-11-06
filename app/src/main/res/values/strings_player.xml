@@ -23,6 +23,9 @@
     <string name="player_error_hint">按确认键重试，按返回键退出</string>
     <string name="player_seek_seconds">%1$d 秒</string>
     <string name="player_hls_fallback">已回退到 HLS 流</string>
+    <!-- 片头/片尾记录成功的回执：那格按钮的文字会变成时间，但视线不在工具栏上就等于没反馈 -->
+    <string name="player_mark_intro_saved">片头已记录 %1$s</string>
+    <string name="player_mark_outro_saved">片尾已记录 %1$s</string>
 
     <!-- ==================== 选集面板 ==================== -->
     <string name="player_episode_panel_title">选集 · 共 %1$d 集</string>
@@ -38,11 +41,11 @@
 
     <!-- ==================== 倍速 / 比例 / 内核 / 解码面板 ==================== -->
     <string name="player_aspect_title">画面比例</string>
-    <!-- 倍速与比例两块档位条共用同一句操作说明：左右换值、上下离开、都是即改即生效 -->
-    <string name="player_panel_hint_lr">左右键切换，上下键离开；立即生效</string>
+    <!-- 倍速与比例两块档位条共用同一句操作说明：左右选档、确认生效、上下离开 -->
+    <string name="player_panel_hint_lr">左右键选档，确认键生效；上下键离开</string>
     <string name="player_core_title">播放内核</string>
     <string name="player_core_ijk_missing">本机没有 IJK 原生库（只打包 arm64-v8a / armeabi-v7a），选 IJK 实际仍按 ExoPlayer 播放</string>
-    <string name="player_core_footnote">左右键切换，上下键离开；只记在本剧，选回与设置页相同即跟随默认</string>
+    <string name="player_core_footnote">左右键选档，确认键生效；只记在本剧，选回与设置页相同即跟随默认</string>
     <string name="player_decoder_title">解码方式</string>
-    <string name="player_decoder_footnote">硬解省电、4K 更稳；软解兼容性更好。只记在本剧，选回默认即跟随设置页</string>
+    <string name="player_decoder_footnote">硬解省电、4K 更稳；软解兼容性更好。左右键选档、确认键生效；只记在本剧，选回默认即跟随设置页</string>
 </resources>

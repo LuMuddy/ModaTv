@@ -87,7 +87,9 @@ import com.moda.tv.ui.player.tierNameText
 import com.moda.tv.ui.player.DanmakuItem
 import com.moda.tv.ui.player.DanmakuItems
 import com.moda.tv.ui.player.DanmakuOverlay
+import com.moda.tv.ui.player.MarkReceipt
 import com.moda.tv.ui.player.OsdSlot
+import com.moda.tv.ui.player.PauseIndicator
 import com.moda.tv.ui.player.PlayerEngine
 import com.moda.tv.ui.player.PlayerEngines
 import com.moda.tv.ui.player.PlayerErrorPane
@@ -107,6 +109,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val OsdAutoHideMs = 5000L
+
+/**
+ * 浮窗展开后的超时。
+ *
+ * 5 秒够看一排档位，不够"在一百集里找某一集"——用户还没读完，面板就带着 OSD 一起消失了，
+ * 还得重新按一遍。浮窗是借住在 OSD 上的功能页，它该比控制条多待一会。
+ */
+private const val OsdAutoHidePanelMs = 15_000L
+
+/**
+ * 暂停时的超时。
+ *
+ * 暂停是"我要操作"最强的信号，所以不能 5 秒就收；但也不做成"永不收起"：
+ * OSD 是一层全屏压暗，暂停后一直挂着会把静止画面持续压黑，那比"菜单多留一会"更糟。
+ * 20 秒够翻一遍选集，也够用户走开。
+ */
+private const val OsdAutoHidePausedMs = 20_000L
+
+/** 「已记录」回执的停留时间：够读完一句话，不参与任何状态 */
+private const val MarkReceiptMs = 2000L
+
+/**
+ * 自动收起的超时按「用户在干什么」分档，而不是一律 5 秒。
+ * 纯函数，三个阈值只在这里汇合一次；返回 0 表示不自动收（当前三档都不使用）。
+ */
+private fun osdAutoHideMs(playing: Boolean, panelOpen: Boolean): Long = when {
+    !playing -> OsdAutoHidePausedMs
+    panelOpen -> OsdAutoHidePanelMs
+    else -> OsdAutoHideMs
+}
 
 /**
  * 快进/快退反馈。
@@ -408,13 +440,23 @@ fun PlayerScreen(
     // OSD 顶部时间：只显示分钟，所以每分钟对齐刷新一次，不按秒重组
     var clockText by remember { mutableStateOf("") }
     var focusedSlot by remember { mutableStateOf(OsdSlot.Quality) }
+    // 片头/片尾那两格是"按一下就落盘"的动作格。焦点停在它们上面没问题，
+    // 但 OSD 一收起就必须离开：否则用户再叫出 OSD、按确认想暂停时，这一键会被记录动作吃掉——
+    // 屏幕上看不出变化（只是那格文字变成了时间），记录却已经写进去，而且没暂停。
+    var lastSafeSlot by remember { mutableStateOf(OsdSlot.Quality) }
+    // 「已记录」回执。记录成功后屏幕上唯一的变化是工具栏那格文字变成时间，
+    // 视线不在工具栏上就等于按了没反应。计 tick 而不用值本身当 key：
+    // 暂停时原地连按两次两次值相同，也要能重新计时。
+    var markReceipt by remember { mutableStateOf<MarkReceipt?>(null) }
+    var markReceiptTick by remember { mutableIntStateOf(0) }
     var tierPanelVisible by remember { mutableStateOf(false) }
     var focusedTierIndex by remember { mutableIntStateOf(0) }
     // 不可用档位按下确认时的可见回执。applyTier 对不可用档只能拒绝（切过去是黑屏），
     // 但静默 return 会让用户以为遥控器坏了——拒绝必须说出来，见 TierPanel 的 hint。
     // 这里只存档位名（资源 id 或上游原文），整句文案在渲染点用当前语言拼，不与语言绑定
     var unavailableTierName by remember { mutableStateOf<TierName?>(null) }
-    // 倍速 / 弹幕 / 选集三块各自独立展开，任一展开都挂起 OSD 自动隐藏
+    // 浮窗各自独立展开、彼此互斥（见 activePanelSlot）；展开只是把自动收起的超时调长
+    // （见 osdAutoHideMs），不是"挂起"——旧注释这么写，代码从来没这么做过
     var speedPanelVisible by remember { mutableStateOf(false) }
     var focusedSpeedIndex by remember { mutableIntStateOf(0) }
     var danmakuPanelVisible by remember { mutableStateOf(false) }
@@ -595,24 +637,24 @@ fun PlayerScreen(
         decoderPanelVisible = false
     }
 
+    /**
+     * OSD 真正消失的唯一入口。
+     *
+     * 顺带把焦点从片头/片尾那两格挪开（见 [lastSafeSlot]）：
+     * 收起态停在一格"按键即有持久化副作用"的槽位上，等于给下一个确认键埋了个哑弹。
+     */
+    fun hideOsd() {
+        closePanels()
+        if (focusedSlot == OsdSlot.Intro || focusedSlot == OsdSlot.Outro) focusedSlot = lastSafeSlot
+        osdVisible = false
+    }
+
     fun updateSettings(next: PlayerSettings) {
         val previous = settings
         settings = next
         scope.launch { settingsStore.save(next) }
         // 倍速要实时生效；换内核/切清晰度/回退 HLS 重建引擎时会重新应用，见 LaunchedEffect(engine)
         if (next.speed != previous.speed) engine.setSpeed(next.speed)
-    }
-
-    fun cycleAspect(delta: Int) {
-        val i = AspectModes.indexOf(settings.aspectMode).coerceAtLeast(0)
-        focusedAspectIndex = (i + delta).mod(AspectModes.size)
-        updateSettings(settings.copy(aspectMode = AspectModes[focusedAspectIndex]))
-    }
-
-    fun cycleSpeed(delta: Int) {
-        val i = PlayerSpeedOptions.indexOfFirst { it.value == settings.speed }.coerceAtLeast(0)
-        focusedSpeedIndex = (i + delta).mod(PlayerSpeedOptions.size)
-        updateSettings(settings.copy(speed = PlayerSpeedOptions[focusedSpeedIndex].value))
     }
 
     /**
@@ -638,22 +680,6 @@ fun PlayerScreen(
         }
     }
 
-    fun cycleCore(delta: Int) {
-        val entries = PlayerCore.entries
-        val i = entries.indexOf(wantedCore).coerceAtLeast(0)
-        val next = entries[(i + delta).mod(entries.size)]
-        focusedCoreIndex = entries.indexOf(next)
-        applyOverride(playbackOverride.copy(core = next.takeIf { it != settings.playerCore }))
-    }
-
-    fun cycleDecoder(delta: Int) {
-        val entries = DecoderMode.entries
-        val i = entries.indexOf(wantedDecoder).coerceAtLeast(0)
-        val next = entries[(i + delta).mod(entries.size)]
-        focusedDecoderIndex = entries.indexOf(next)
-        applyOverride(playbackOverride.copy(decoder = next.takeIf { it != settings.decoderMode }))
-    }
-
     fun adjustDanmakuItem(delta: Int) {
         val item = DanmakuItems.getOrNull(focusedDanmakuItem) ?: return
         // 只有「开关」是本剧覆盖：字号 / 区域 / 边距仍是全局偏好，继续走 updateSettings。
@@ -669,10 +695,12 @@ fun PlayerScreen(
         updateSettings(adjustDanmaku(settings, item, delta))
     }
 
-    /** 槽位在 L1（控制条层）里上下循环，[delta] = -1 向上、+1 向下 */
+    /** 槽位在 L1（控制条层）里循环，[delta] = -1 向左/上、+1 向右/下 */
     fun moveSlot(delta: Int) {
         val i = slots.indexOf(focusedSlot)
         focusedSlot = slots[(i + delta + slots.size) % slots.size]
+        // 只记"普通"槽位：片头/片尾是动作格，不能当收起后的落脚点（见 lastSafeSlot）
+        if (focusedSlot != OsdSlot.Intro && focusedSlot != OsdSlot.Outro) lastSafeSlot = focusedSlot
     }
 
     /** 收起当前浮窗，回到 L1 控制条层 */
@@ -690,26 +718,57 @@ fun PlayerScreen(
     }
 
     /**
-     * L2 浮窗里的左右键。返回 false 表示当前这一层不认左右键。
+     * L2 浮窗里的左右键：**只移焦点，不动任何设置**。
      *
      * 是否认键由 [OsdSlot.horizontalPanel] 唯一的声明决定，这里只负责执行：
-     * 横向浮窗（倍速/比例/选集）左右键有意义，纵向浮窗（清晰度/弹幕）没有。
+     * 横向浮窗（倍速/比例/内核/解码/选集）左右键有意义，纵向浮窗（清晰度/弹幕）没有。
      */
     fun movePanelSelection(delta: Int): Boolean {
         val slot = activePanelSlot() ?: return false
         if (!slot.horizontalPanel) return false
         when (slot) {
-            // 档位条选中即生效：移动就是改值，不需要再按确认
-            OsdSlot.Speed -> cycleSpeed(delta)
-            OsdSlot.Aspect -> cycleAspect(delta)
-            // 内核/解码只有两档：左右键就是来回翻，选中即生效
-            OsdSlot.Core -> cycleCore(delta)
-            OsdSlot.Decoder -> cycleDecoder(delta)
+            // 档位条：左右只挪白框，确认键才写值（见 commitPanelSelection）
+            OsdSlot.Speed -> focusedSpeedIndex = (focusedSpeedIndex + delta).mod(PlayerSpeedOptions.size)
+            OsdSlot.Aspect -> focusedAspectIndex = (focusedAspectIndex + delta).mod(AspectModes.size)
+            OsdSlot.Core -> focusedCoreIndex = (focusedCoreIndex + delta).mod(PlayerCore.entries.size)
+            OsdSlot.Decoder -> focusedDecoderIndex =
+                (focusedDecoderIndex + delta).mod(DecoderMode.entries.size)
             // 横滑选集：左右只移焦点，确认键才真正切集
             OsdSlot.Episode -> focusedEpisodeIndex = (focusedEpisodeIndex + delta)
                 .coerceIn(0, episodes.lastIndex.coerceAtLeast(0))
             else -> Unit
         }
+        return true
+    }
+
+    /**
+     * L2 浮窗的确认键：把焦点那一格真正写进去，然后收起浮窗。
+     *
+     * 全仓统一一条规矩——**移光标只是预览，确认才生效**：
+     * 焦点与生效本来就是两条通道（白框 / 蓝底+勾，见 chipStyle），
+     * 以前倍速/比例/内核/解码是「左右选中即生效」，用户只是路过一个档位就已经
+     * 改了设置，而想改回来还得再路过一遍；现在只有确认键会落盘。
+     */
+    fun commitPanelSelection(): Boolean {
+        when (activePanelSlot()) {
+            OsdSlot.Speed -> PlayerSpeedOptions.getOrNull(focusedSpeedIndex)?.let { option ->
+                if (option.value != settings.speed) updateSettings(settings.copy(speed = option.value))
+            }
+            OsdSlot.Aspect -> AspectModes.getOrNull(focusedAspectIndex)?.let { mode ->
+                if (mode != settings.aspectMode) updateSettings(settings.copy(aspectMode = mode))
+            }
+            // 内核/解码只能在构造时决定：确认这一下等于重建引擎并从原位续播
+            OsdSlot.Core -> PlayerCore.entries.getOrNull(focusedCoreIndex)?.let { core ->
+                applyOverride(playbackOverride.copy(core = core.takeIf { it != settings.playerCore }))
+            }
+            OsdSlot.Decoder -> DecoderMode.entries.getOrNull(focusedDecoderIndex)?.let { decoder ->
+                applyOverride(
+                    playbackOverride.copy(decoder = decoder.takeIf { it != settings.decoderMode }),
+                )
+            }
+            else -> return false
+        }
+        closePanels()
         return true
     }
 
@@ -739,6 +798,53 @@ fun PlayerScreen(
         episodePanelVisible = true
         focusedEpisodeIndex = episodes.indexOfFirst { it.index == currentEpisodeIndex }
             .coerceAtLeast(0)
+    }
+
+    /**
+     * 展开焦点所在槽位自己的浮窗；片头/片尾没有浮窗，什么都不做。
+     *
+     * 确认键与 MENU 键共用这一条路径——"一个功能一个页面"，
+     * 打开任何一个面板前都先关掉其它面板：之前各面板独立开合，
+     * 会出现「画面比例」和「清晰度」同时挂在屏幕上、互相叠压的情况，
+     * 电视上一屏本来就不大，两个浮层直接把画面盖掉大半。
+     */
+    fun openPanelForFocusedSlot() {
+        when (focusedSlot) {
+            // 开面板时焦点落在"当前生效的那一档"上，不是第一格
+            OsdSlot.Quality -> {
+                closePanels()
+                tierPanelVisible = true
+                focusedTierIndex = tiers.indexOfFirst { it.fno == selectedTier?.fno }.coerceAtLeast(0)
+            }
+            OsdSlot.Episode -> openEpisodePanel()
+            OsdSlot.Speed -> {
+                closePanels()
+                speedPanelVisible = true
+                focusedSpeedIndex = PlayerSpeedOptions.indexOfFirst { it.value == settings.speed }
+                    .coerceAtLeast(0)
+            }
+            OsdSlot.Danmaku -> {
+                closePanels()
+                danmakuPanelVisible = true
+                focusedDanmakuItem = 0
+            }
+            OsdSlot.Aspect -> {
+                closePanels()
+                aspectPanelVisible = true
+                focusedAspectIndex = AspectModes.indexOf(settings.aspectMode).coerceAtLeast(0)
+            }
+            OsdSlot.Core -> {
+                closePanels()
+                corePanelVisible = true
+                focusedCoreIndex = PlayerCore.entries.indexOf(wantedCore).coerceAtLeast(0)
+            }
+            OsdSlot.Decoder -> {
+                closePanels()
+                decoderPanelVisible = true
+                focusedDecoderIndex = DecoderMode.entries.indexOf(wantedDecoder).coerceAtLeast(0)
+            }
+            OsdSlot.Intro, OsdSlot.Outro -> Unit
+        }
     }
 
     /**
@@ -922,6 +1028,7 @@ fun PlayerScreen(
     LaunchedEffect(
         osdVisible,
         osdTick,
+        playing,
         tierPanelVisible,
         speedPanelVisible,
         danmakuPanelVisible,
@@ -930,10 +1037,13 @@ fun PlayerScreen(
         corePanelVisible,
         decoderPanelVisible,
     ) {
-        // 任一面板展开时都不自动收起，否则用户还没选完 OSD 就消失了
-        if (!osdVisible || anyPanelVisible()) return@LaunchedEffect
-        delay(OsdAutoHideMs)
-        osdVisible = false
+        // 面板展开时也照样倒计时：功能页只是"借住"在 OSD 上，没人在动它一样会退场，
+        // 区别只在超时长短（见 osdAutoHideMs）。任何一次按键都会 showOsd()（osdTick++），
+        // 所以"正在操作"绝不会被超时打断；"正在读"由更长的超时照顾。
+        // 收的顺序不能反：**先收面板，再关 OSD**（hideOsd 已按这个顺序封装）。
+        if (!osdVisible) return@LaunchedEffect
+        delay(osdAutoHideMs(playing, anyPanelVisible()))
+        hideOsd()
     }
 
     // 首焦点：统一走 TvFirstFocus（内部等两帧再抢，失败不抛）。
@@ -961,6 +1071,13 @@ fun PlayerScreen(
         if (unavailableTierName == null) return@LaunchedEffect
         delay(TierHintMs)
         unavailableTierName = null
+    }
+
+    // 回执是回执，不是常驻状态：说完就收，别让它变成第二条"时间显示"
+    LaunchedEffect(markReceiptTick) {
+        if (markReceiptTick == 0) return@LaunchedEffect
+        delay(MarkReceiptMs)
+        markReceipt = null
     }
 
     // 对齐到整分再刷新：OSD 展开期间每分钟只重组一次，不浪费帧
@@ -998,16 +1115,24 @@ fun PlayerScreen(
     /**
      * 上下键的唯一出口，三层从上到下：
      *   L2 纵向浮窗 → 换子项/换档（横向浮窗不吃上下键，落到下一层）
+     *   L2 横向浮窗 → 只收起浮窗，**这一下不挪槽位**
      *   L0 纯净播放（OSD 收起）→ **只把 OSD 唤出来**，槽位原地不动
-     *   L1 控制条层 → 先收起横向浮窗，再换槽位
+     *   L1 控制条层 → 换槽位
      *
-     * 中间那层是必须的：老实现无条件 closeActivePanel() + moveSlot()，而 moveSlot 是
-     * 取模循环，槽位表首尾正好是 Quality 与 Outro——OSD 收起时（默认停在 Quality）
-     * 按一次「上」就静默落到 Outro，紧接着的确认键直接 recordMark 写掉一条片尾记录。
-     * 用户只是想叫出 OSD，不许有任何持久化副作用。
+     * 后三层都是必须的：
+     * 老实现无条件 closeActivePanel() + moveSlot()，而 moveSlot 是取模循环，槽位表首尾
+     * 正好是 Quality 与 Outro——OSD 收起时（默认停在 Quality）按一次「上」就静默落到 Outro，
+     * 紧接着的确认键直接 recordMark 写掉一条片尾记录。用户只是想叫出 OSD，不许有持久化副作用。
+     * 同理，横向浮窗上按上下若既收浮窗又挪槽位，一次按键干两件事，用户会以为遥控器在自己乱跳；
+     * 这与「纵向浮窗里左右键完全静默」对称——这一层不认这个键，最多做它自己那一个动作。
      */
     fun dispatchVertical(delta: Int) {
         if (movePanelFocus(delta)) {
+            showOsd()
+            return
+        }
+        if (anyPanelVisible()) {
+            closeActivePanel()
             showOsd()
             return
         }
@@ -1015,20 +1140,32 @@ fun PlayerScreen(
             showOsd()
             return
         }
-        closeActivePanel()
         moveSlot(delta)
         showOsd()
     }
 
-    /** 左右键的唯一出口：浮窗认键就交给浮窗，不认就静默，只有 L1/L0 才快进快退 */
+    /**
+     * 左右键的唯一出口，三层从上到下：
+     *   L2 横向浮窗 → 左右归浮窗（换档/换集）；纵向浮窗不认键，静默吃掉
+     *   L1 控制条展开 → 在底部那排按钮上左右移焦点（按画面方向走）
+     *   L0 纯净播放（OSD 收起）→ 快退/快进
+     *
+     * 中间那层是必须的：底部是一排横向按钮，用户看到一排就会去推左右，
+     * 原来的 "L1 左右 = 快进快退" 让横排按钮只能靠上下键反着走，方向与画面相反。
+     * 让位之后快进快退退回 L0——那一层按左右不会唤出 OSD，画面不会被菜单盖住。
+     */
     fun dispatchHorizontal(delta: Int) {
         if (movePanelSelection(delta)) {
             showOsd()
             return
         }
         if (anyPanelVisible()) return
+        if (osdVisible) {
+            moveSlot(delta)
+            showOsd()
+            return
+        }
         seekBy(delta * SeekStepMs)
-        if (osdVisible) showOsd()
     }
 
     /**
@@ -1041,6 +1178,8 @@ fun PlayerScreen(
         if (now <= 0L) return
         marks = if (isIntro) marks.copy(introMs = now) else marks.copy(outroMs = now)
         scope.launch { persistMark(isIntro, now) }
+        markReceipt = MarkReceipt(isIntro, now)
+        markReceiptTick++
     }
 
     fun togglePlay() {
@@ -1076,7 +1215,7 @@ fun PlayerScreen(
             // 让返回键先去关一层看不见的浮窗/OSD 等于「按了没反应」
             playError != null -> onBack()
             anyPanelVisible() -> closePanels()
-            osdVisible -> osdVisible = false
+            osdVisible -> hideOsd()
             else -> onBack()
         }
         osdTick++
@@ -1132,60 +1271,19 @@ fun PlayerScreen(
                                     onSelectEpisode(episode)
                                 }
                             }
-                            // 弹幕面板是纵向表：上下选子项，确认键改值
-                            // （开关翻转、档位 +1、边距 +5%）
-                            danmakuPanelVisible -> adjustDanmakuItem(1)
+                            // 弹幕面板是纵向表：上下选子项，确认键改值（开关翻转、档位 +1、边距 +5%）
+                            // 改完即收起：这一下确认就是一个完整动作，面板不再等第二个确认
+                            danmakuPanelVisible -> {
+                                adjustDanmakuItem(1)
+                                closePanels()
+                            }
                             // 清晰度是纵向档位表：上下选档，确认键应用并关闭浮窗
                             tierPanelVisible -> applyTier(focusedTierIndex)
-                            // OSD 可见时确认键展开当前槽位的面板
-                            osdVisible -> when (focusedSlot) {
-                                // 打开任何一个面板前都先关掉其它面板。
-                                // 之前各面板独立开合，会出现「画面比例」和「清晰度」同时挂在屏幕上、
-                                // 互相叠压的情况——电视上一屏本来就不大，两个浮层直接把画面盖掉大半。
-                                OsdSlot.Quality -> {
-                                    closePanels()
-                                    tierPanelVisible = true
-                                    focusedTierIndex =
-                                        tiers.indexOfFirst { it.fno == selectedTier?.fno }
-                                            .coerceAtLeast(0)
-                                }
-                                OsdSlot.Episode -> openEpisodePanel()
-                                OsdSlot.Speed -> {
-                                    closePanels()
-                                    speedPanelVisible = true
-                                    focusedSpeedIndex = PlayerSpeedOptions
-                                        .indexOfFirst { it.value == settings.speed }
-                                        .coerceAtLeast(0)
-                                }
-                                OsdSlot.Danmaku -> {
-                                    closePanels()
-                                    danmakuPanelVisible = true
-                                    focusedDanmakuItem = 0
-                                }
-                                OsdSlot.Aspect -> {
-                                    closePanels()
-                                    aspectPanelVisible = true
-                                    focusedAspectIndex = AspectModes.indexOf(settings.aspectMode)
-                                        .coerceAtLeast(0)
-                                }
-                                // 内核/解码同样是横向档位条：开面板时焦点落在当前值上
-                                OsdSlot.Core -> {
-                                    closePanels()
-                                    corePanelVisible = true
-                                    focusedCoreIndex = PlayerCore.entries
-                                        .indexOf(wantedCore)
-                                        .coerceAtLeast(0)
-                                }
-                                OsdSlot.Decoder -> {
-                                    closePanels()
-                                    decoderPanelVisible = true
-                                    focusedDecoderIndex = DecoderMode.entries
-                                        .indexOf(wantedDecoder)
-                                        .coerceAtLeast(0)
-                                }
-                                // 片头/片尾不展开面板：记录动作已在 onKeyEvent 出口处理
-                                OsdSlot.Intro, OsdSlot.Outro -> Unit
-                            }
+                            // 倍速/比例/内核/解码是横向档位条：左右选档，确认键才生效
+                            speedPanelVisible || aspectPanelVisible ||
+                                corePanelVisible || decoderPanelVisible -> commitPanelSelection()
+                            // OSD 可见时确认键展开当前槽位自己的面板
+                            osdVisible -> openPanelForFocusedSlot()
                             // 没有面板在展开时，OK 键就是播放/暂停（用户明确要求的全局行为）
                             else -> togglePlay()
                         }
@@ -1196,7 +1294,8 @@ fun PlayerScreen(
                     //   L2 横向浮窗 → 左右归浮窗（换档/换集），不快进
                     //   L2 纵向浮窗 → 左右在这层没有语义，静默吃掉；绝不穿透到进度条，
                     //                 否则用户以为在选东西，画面却在跳
-                    //   L1 控制条 / L0 纯净播放 → 左右就是快退快进
+                    //   L1 控制条展开 → 左右在底部按钮上左右移焦点
+                    //   L0 纯净播放 → 左右就是快退快进
                     Key.DirectionLeft -> {
                         dispatchHorizontal(-1)
                         true
@@ -1211,6 +1310,16 @@ fun PlayerScreen(
                     }
                     Key.DirectionDown -> {
                         dispatchVertical(1)
+                        true
+                    }
+                    // 遥控器 MENU 键 = 「唤出底部功能栏 + 打开焦点那一格自己的页面」：
+                    // 与确认键走同一条 openPanelForFocusedSlot，不替用户选槽位；
+                    // 已有浮窗展开时不再叠加一层（返回键才负责收）
+                    Key.Menu -> {
+                        if (!anyPanelVisible()) {
+                            showOsd()
+                            openPanelForFocusedSlot()
+                        }
                         true
                     }
                     else -> false
@@ -1264,23 +1373,35 @@ fun PlayerScreen(
         }
 
         // 弹幕关闭时 enabled=false，DanmakuOverlay 内部直接返回：
-        // 没有 Canvas、没有帧循环、没有文字测量，绘制开销为零
+        // 没有 Canvas、没有帧循环、没有文字测量，绘制开销为零。
+        // 浮窗展开时同样停绘：OsdBottomInset 只是个常量（见 Osd.kt），而选集/倍速面板
+        // 比它高得多，不掐掉弹幕就会有一排字飘在面板上——那正是用户此刻在读的内容
         DanmakuOverlay(
             danmaku = danmaku,
             positionMs = positionMs,
             playing = playing,
             modifier = Modifier.fillMaxSize(),
-            enabled = effectiveDanmakuEnabled,
+            enabled = effectiveDanmakuEnabled && !anyPanelVisible(),
             fontSizeSp = settings.danmakuSizeSp,
             topRatio = settings.topRatio,
             bottomRatio = settings.bottomRatio,
         )
 
+        // 暂停标：与 OSD 完全无关，OSD 收起时也必须看得出"是暂停了，不是卡住了"。
+        // 播完（ended）不画——那时该给的是"重播"，一个大暂停符号只会误导
+        AnimatedVisibility(
+            visible = !playing && !ended && playError == null && durationMs > 0L,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            PauseIndicator(modifier = Modifier.fillMaxSize())
+        }
+
         if (osdVisible && playError == null) {
             PlayerOsd(
                 title = title,
                 episodeLabel = episodeLabel,
-                playing = playing,
                 positionMs = positionMs,
                 durationMs = durationMs,
                 bufferedMs = bufferedMs,
@@ -1314,6 +1435,7 @@ fun PlayerScreen(
                 clockText = clockText,
                 introMs = marks.introMs,
                 outroMs = marks.outroMs,
+                markReceipt = markReceipt,
             )
         }
 
