@@ -95,13 +95,6 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * 首屏预取高清封面的卡片数。
- * 只给推荐行最前面这几张：它们是最可能被先看到的卡，
- * 同时把首屏的 eps 请求数压到个位数（见 RemoteImage 里的取舍说明）。
- */
-private const val HI_RES_PREFETCH_COUNT = 6
-
-/**
  * 首页卡片宽度不再由自己定：轮播改成 5 列网格之后，列宽由 LazyVerticalGrid 按屏幕分配
  * （960dp 宽、48dp 侧边、16dp 间距 → 每列约 160dp），卡片一律 width = null 撑满列宽。
  * 之前那个 110dp 来自「轮播 + 一行横向卡片」的旧结构，留着只会误导下一处改动。
@@ -231,7 +224,9 @@ fun HomeScreen(
     // 推荐 tab 不在 UI 层再截断：截断的职责只在 Repo.recommendFeed（RECOMMEND_SIZE）。
     // UI 再截一次就是同一个数字有两处口径，改一处漏一处，最后没人说清「该显示几条」。
     val recommendItems = if (isRecommend) items else emptyList()
-    val prefetchCids = recommendItems.take(HI_RES_PREFETCH_COUNT).map { it.cid }.toSet()
+    // 这里原来还留着一份「首屏前 6 张卡预取高清封面」的 cid 集合，已删。
+    // 卡片图现在随 v.qq.com 的 HTML 一起来，页面上给的就是能用的海报；
+    // 再为一张略清晰的图把 6 条 eps 加回去，等于把刚砍掉的并发又放回来。
 
     // 推荐与分类各自一个首卡 requester：首卡都是网格第 0 张。
     // 去掉轮播后不再需要 heroFocus 那个额外落点——轮播是首页焦点最不稳的来源
@@ -401,7 +396,6 @@ fun HomeScreen(
                         // 历史流已是 updatedAt 倒序，take 前 N 条即「最近 N 条」
                         history = history.take(CONTINUE_WATCHING_LIMIT),
                         loading = loading,
-                        prefetchCids = prefetchCids,
                         tabFocus = tabFocus,
                         firstCardFocus = firstRecommendFocus,
                         entryFocus = entryFocus,
@@ -872,7 +866,6 @@ private fun RecommendContent(
     recommendItems: List<VideoItem>,
     history: List<LibraryEntry>,
     loading: Boolean,
-    prefetchCids: Set<String>,
     tabFocus: FocusRequester,
     firstCardFocus: FocusRequester,
     entryFocus: FocusRequester,
@@ -918,7 +911,6 @@ private fun RecommendContent(
                 showSubtitle = false,
                 // 列宽由网格算，卡片不再自己定宽
                 width = null,
-                preferHiRes = prefetchCids.contains(item.cid),
                 modifier = Modifier
                     .fillMaxWidth()
                     // 每项自带 10dp 纵向余量：聚焦放大（scale 1.06~1.08，上下各约 5~10dp）
@@ -1070,7 +1062,6 @@ private fun CategoryGrid(
                 showSubtitle = false,
                 // 列宽由网格算，卡片不再自己定宽
                 width = null,
-                preferHiRes = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     // 每项自带 10dp 纵向余量：聚焦放大（scale 1.06~1.08，上下各约 5~10dp）

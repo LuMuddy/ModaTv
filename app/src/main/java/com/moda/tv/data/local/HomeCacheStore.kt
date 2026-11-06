@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -61,6 +62,23 @@ private val FEEDS_KEY = stringPreferencesKey("feeds")
 /** 整页刷新完成时刻；与 feeds 分开存，它描述的是「整张表」，不是某一行的属性 */
 private val PAGE_FETCHED_AT_KEY = longPreferencesKey("pageFetchedAt")
 
+/**
+ * 缓存结构版本。
+ *
+ * **改了落盘字段的口径就要 +1**，封面 URL 规则也算：`cover` 是原样存下的地址字符串，
+ * 换了取图规则之后老缓存里躺的还是上一批地址——新代码装上去了，用户看到的仍是那批糊图，
+ * 直到手动刷新把整页换一遍。「代码明明改了却没生效」踩的就是这个。
+ *
+ * 版本不符一律当「没有缓存」：整张表和整页时刻一起作废，冷启动直接走一轮网络。
+ * 这比写迁移代码便宜，也不会留下一张半新半旧的表。
+ */
+private const val SCHEMA = 3
+
+private val SCHEMA_KEY = intPreferencesKey("schema")
+
+/** 版本不符（老缓存 / 从没写过）就当没有缓存：宁可多走一次网络，也不要拿旧口径的封面糊一屏 */
+private fun Preferences.schemaOk(): Boolean = this[SCHEMA_KEY] == SCHEMA
+
 object HomeCacheStoreImpl {
     @Volatile
     private var instance: HomeCacheStore? = null
@@ -89,6 +107,7 @@ private class HomeCachePreferencesStore(
         } catch (e: Exception) {
             return null
         }
+        if (!prefs.schemaOk()) return null
         val entry = FeedJson.decode(prefs[FEEDS_KEY])[tab] ?: return null
         // 空缓存等于没有缓存：让上层去网络拉，而不是拿一屏空白当「老数据」顶上
         if (entry.items.isEmpty()) return null
@@ -103,6 +122,7 @@ private class HomeCachePreferencesStore(
                 val table = FeedJson.decode(prefs[FEEDS_KEY]).toMutableMap()
                 table[tab] = FeedEntry(snapshot.items, snapshot.fetchedAt)
                 prefs[FEEDS_KEY] = FeedJson.encode(table)
+                prefs[SCHEMA_KEY] = SCHEMA
             }
         }
     }
@@ -121,6 +141,7 @@ private class HomeCachePreferencesStore(
         } catch (e: Exception) {
             return emptyMap()
         }
+        if (!prefs.schemaOk()) return emptyMap()
         val table = FeedJson.decode(prefs[FEEDS_KEY])
         if (table.isEmpty()) return emptyMap()
         return table.mapValues { (_, entry) -> HomeSnapshot(entry.items, entry.fetchedAt) }
@@ -134,6 +155,7 @@ private class HomeCachePreferencesStore(
         } catch (e: Exception) {
             return 0L
         }
+        if (!prefs.schemaOk()) return 0L
         return prefs[PAGE_FETCHED_AT_KEY] ?: 0L
     }
 
@@ -142,7 +164,10 @@ private class HomeCachePreferencesStore(
      * 走 mutex 只会让「刷新完成」这个本该立刻落盘的时刻，去排在 19 个 tab 的保存后面。
      */
     override suspend fun savePageFetchedAt(at: Long) {
-        dataStore.edit { prefs -> prefs[PAGE_FETCHED_AT_KEY] = at }
+        dataStore.edit { prefs ->
+            prefs[PAGE_FETCHED_AT_KEY] = at
+            prefs[SCHEMA_KEY] = SCHEMA
+        }
     }
 
     override suspend fun clear() {
@@ -151,6 +176,7 @@ private class HomeCachePreferencesStore(
                 prefs.remove(FEEDS_KEY)
                 // 缓存清空后「上次刷新完成时刻」也该一起消失，否则门禁会拿一条失效时间戳继续放行
                 prefs.remove(PAGE_FETCHED_AT_KEY)
+                prefs.remove(SCHEMA_KEY)
             }
         }
     }
@@ -225,8 +251,12 @@ private object FeedJson {
 /**
  * VideoItem 的 JSON 编解码。
  *
- * 只序列化 7 个数据字段，**不序列化 wideCover / thumbCover**：那两个是 getter 派生值，
+ * 只序列化 8 个数据字段（cid / vid / title / cover / subtitle / desc / badge / categoryType），
+ * **不序列化 wideCover / thumbCover**：那两个是 getter 派生值，
  * 写进磁盘既占体积，又会让「后来改了拼图规则」的旧缓存继续生效。
+ *
+ * categoryType 是后加的键：老缓存里没有它，解码时缺键回落 0（UI 侧即不画分类角标），
+ * 所以这次升级不需要清缓存。
  */
 internal object VideoItemJson {
 
@@ -248,7 +278,9 @@ internal object VideoItemJson {
             quote(sb, "desc").append(':')
             quote(sb, item.desc).append(',')
             quote(sb, "badge").append(':')
-            quote(sb, item.badge)
+            quote(sb, item.badge).append(',')
+            quote(sb, "categoryType").append(':')
+            sb.append(item.categoryType)
             sb.append('}')
         }
         sb.append(']')
@@ -268,6 +300,9 @@ internal object VideoItemJson {
             subtitle = map["subtitle"] as? String ?: "",
             desc = map["desc"] as? String ?: "",
             badge = map["badge"] as? String ?: "",
+            // 老缓存里没有类型码这个键 → 0（UI 侧即「不画分类角标」）；
+            // 类型不对（人手改过 / 未来改了编码）也走同一条路，不抛
+            categoryType = (map["categoryType"] as? Number)?.toInt() ?: 0,
         )
     }
 

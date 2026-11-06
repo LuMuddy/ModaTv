@@ -335,8 +335,6 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp? = 210.dp,
-    /** 是否预取高清封面；只有横幅和首屏/当前聚焦的大图才置 true（见 RemoteImage 注释） */
-    preferHiRes: Boolean = false,
     /**
      * 卡片标题行数。首页行把它压到 1：两行标题会让整行高度不可预测，
      * 「一屏内看到一整行」就没法保证（见 HomeScreen 里轮播高度的取舍说明）。
@@ -377,19 +375,33 @@ fun VideoCard(
                 url = item.cover,
                 title = item.title,
                 cid = item.cid,
-                preferHiRes = preferHiRes,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(3f / 4f),
                 corner = 0.dp,
             )
-            if (item.badge.isNotBlank()) {
-                Badge(
-                    text = item.badge,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                )
+            // 角标竖排：分类在上，榜位/评分在下。两个都压在右上角同一个角上，
+            // 分开 align 会互相盖住，所以它们必须共处一个 Column。
+            // 它们都是 Box+Text、没有 clickable：卡片本身是唯一的焦点目标。
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                // 分类：由上游的类型码取资源（1 电影 / 2 电视剧 / 3 动漫 …），
+                // 复用 tab_* 那组文案——它们是同一个词，重复定义只会多一份要同步的翻译
+                val categoryRes = categoryRes(item.categoryType)
+                val category = if (categoryRes == 0) "" else stringResource(categoryRes)
+                if (category.isNotBlank()) {
+                    Badge(text = category)
+                }
+                // 榜位 / 评分用中性深色：它是补充信息，不与分类抢视觉权重；
+                // 而且这段是上游原文（"动作电影榜第1名" / "9.8分"），属于数据不是界面文案
+                if (item.badge.isNotBlank()) {
+                    if (category.isNotBlank()) Spacer(Modifier.height(4.dp))
+                    Badge(text = item.badge, color = Color(0xA6000000))
+                }
             }
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -413,6 +425,25 @@ fun VideoCard(
             }
         }
     }
+}
+
+/**
+ * 上游内容类型码 → 分类文案资源。0 = 未知（老缓存 / 后端条目），UI 侧不画角标。
+ *
+ * 码值是 v.qq.com 卡片里的 categoryType 实测取值（HtmlCards 解析）。
+ * 文案复用 tab_*：分类角标说的就是这几个词，另开一组只会多一份要同步的翻译。
+ */
+private fun categoryRes(categoryType: Int): Int = when (categoryType) {
+    1 -> R.string.tab_movie
+    2 -> R.string.tab_tv
+    3 -> R.string.tab_cartoon
+    4 -> R.string.tab_sports
+    9 -> R.string.tab_doco
+    10 -> R.string.tab_variety
+    29 -> R.string.tab_auto
+    106 -> R.string.tab_child
+    111 -> R.string.tab_art
+    else -> 0
 }
 
 /**
@@ -560,7 +591,6 @@ private fun HeroStage(
             RemoteImage(
                 url = fallbackCover,
                 title = item.title,
-                preferHiRes = false,
                 modifier = Modifier.fillMaxSize(),
                 corner = 0.dp,
             )
@@ -570,7 +600,6 @@ private fun HeroStage(
             // 和下方竖版缩略图必须是两种构图，否则看起来就是「同一张放大缩小」
             url = item.wideCover,
             title = item.title,
-            preferHiRes = false,
             modifier = Modifier.fillMaxSize(),
             corner = 0.dp,
             onLoaded = { loaded -> if (loaded) onCoverReady(item.wideCover) },
@@ -684,8 +713,6 @@ private fun HeroThumb(
             RemoteImage(
                 url = item.cover,
                 title = item.title,
-                // 小图上不要高清：eps 是重接口，72dp 宽用 /260 缩略图本来就够清晰
-                preferHiRes = false,
                 modifier = Modifier.fillMaxSize(),
                 corner = 0.dp,
             )
@@ -1108,7 +1135,6 @@ fun SearchResultCard(
     item: VideoItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    preferHiRes: Boolean = false,
 ) {
     val corner = 12.dp
     Card(
@@ -1134,7 +1160,6 @@ fun SearchResultCard(
                 url = item.cover,
                 title = item.title,
                 cid = item.cid,
-                preferHiRes = preferHiRes,
                 modifier = Modifier
                     .width(150.dp)
                     .aspectRatio(3f / 4f),
