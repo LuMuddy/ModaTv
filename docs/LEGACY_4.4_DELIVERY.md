@@ -73,3 +73,14 @@ adb shell am start -n com.moda.tv/.MainActivity --ez demo true --es route player
 对应实现是 `TvViewModel.debugSeedDemo()`（`BuildConfig.DEBUG` 短路）+ `MainActivity` 读 intent extra。
 如需彻底去掉，删除 `TvViewModel` 里 `debugMode/debugSeedDemo/loadDetail/startPlayer` 的 3 处 `if (debugMode)` 与
 MainActivity 里的 demo intent 分支即可，不影响其它代码。
+
+## 八、Release 就绪校验（已验证）
+
+- `./gradlew clean assembleDebug assembleRelease lintDebug` 全部通过。
+- Release 产物 `app/build/outputs/apk/release/ModaTv1.0.3.apk`（9.4MB）：
+  - `sdkVersion=19`、`native-code: arm64-v8a armeabi-v7a`；
+  - **签名 v1(JAR)+v2 均通过**——v1 是 Android 4.4 能识别并安装的前提（只有 v2 时 4.4 会拒装）；
+  - `apksigner verify` 通过，证书 `CN=ModaTv`。
+- 依赖审计（releaseRuntimeClasspath）：**无 `androidx.compose` / `media3` / `tv-material` 残留**；
+  OkHttp `3.12.13`、DataStore `1.0.0`。
+- Release 包装到 TV 模拟器实测：起授权门、无崩溃；调试演示数据只存在于 debug 构建（release 不带 `--ez demo` 分支生效）。
