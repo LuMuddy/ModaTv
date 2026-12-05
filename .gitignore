@@ -34,7 +34,4 @@ Thumbs.db
 docs/BACKEND.md
 
 # 私有工程规则文档：给维护者与 AI 代理看的约定，只留在本地，不进公开仓库
-/AGENTS.md
-/CONTRIBUTING.md
 /docs/TV_RULES.md
-/docs/RELEASE.md
