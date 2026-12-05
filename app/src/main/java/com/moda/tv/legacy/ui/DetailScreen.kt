@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
  */
 class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Detail) : LegacyScreen(context, vm) {
 
+    private var didInitialFocus = false
+
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val titleView = TextView(context).apply {
@@ -121,8 +123,9 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
             else -> status.visibility = View.GONE
         }
         recycler.post {
-            if (recycler.findFocus() == null && recycler.childCount > 0 && episodes.isNotEmpty()) {
+            if (!didInitialFocus && findFocus() == null && recycler.childCount > 0 && episodes.isNotEmpty()) {
                 recycler.getChildAt(0)?.requestFocus()
+                if (findFocus() != null) didInitialFocus = true
             }
         }
     }

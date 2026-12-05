@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
+import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.model.HomeTab
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
@@ -23,6 +24,8 @@ import com.moda.tv.ui.TvViewModel
  * D-Pad：左右在 tab/动作条里移动，上下在工具条与卡片墙之间切换，确认进详情。
  */
 class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
+
+    private var didInitialFocus = false
 
     private val tabChips = LinkedHashMap<HomeTab, TextView>()
     private val adapter = CardAdapter { item ->
@@ -104,8 +107,10 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         }
         // 首焦点：进首页把焦点落到第一张卡片（数据规模变化后重试几帧，避免被工具栏抢走）
         recycler.post {
-            if (recycler.findFocus() == null && recycler.childCount > 0) {
+            // 只在首次进入、且整屏还没有焦点时抢首焦点；否则每次状态刷新都会把焦点从工具条拽到卡片墙（踩过的坑）
+            if (!didInitialFocus && findFocus() == null && recycler.childCount > 0 && adapter.itemCount > 0) {
                 recycler.getChildAt(0)?.requestFocus()
+                if (findFocus() != null) didInitialFocus = true
             }
         }
     }

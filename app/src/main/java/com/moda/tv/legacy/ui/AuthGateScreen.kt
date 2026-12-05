@@ -11,6 +11,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.moda.tv.R
+import com.moda.tv.legacy.ui.components.qrBitmap
 import com.moda.tv.data.WxPoll
 import com.moda.tv.ui.QrPollResult
 import com.moda.tv.ui.QrTicketResult

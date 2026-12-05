@@ -28,6 +28,8 @@ enum class LibraryKind { History, Completed, Favorites }
  */
 class LibraryScreen(context: Context, vm: TvViewModel, private val kind: LibraryKind) : LegacyScreen(context, vm) {
 
+    private var didInitialFocus = false
+
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val title = TextView(context).apply {
         setTextColor(LegacyColors.text); textSize = 22f; setPadding(dp(12), dp(8), 0, dp(8))
@@ -86,8 +88,9 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
             recycler.visibility = View.VISIBLE
         }
         recycler.post {
-            if (recycler.findFocus() == null && recycler.childCount > 0 && list.isNotEmpty()) {
+            if (!didInitialFocus && findFocus() == null && recycler.childCount > 0 && list.isNotEmpty()) {
                 recycler.getChildAt(0)?.requestFocus()
+                if (findFocus() != null) didInitialFocus = true
             }
         }
     }

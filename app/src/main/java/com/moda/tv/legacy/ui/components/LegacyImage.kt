@@ -1,4 +1,4 @@
-package com.moda.tv.legacy.ui
+package com.moda.tv.legacy.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -13,12 +13,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * 极简图片加载器（View 版）。
+ * 图片加载组件（View 版，对应 master 的 ui/components/RemoteImage.kt）。
  *
- * master 用 Compose 的 RemoteImage 手搓 OkHttp 加载；这里同理手搓，不引 Glide/Coil（AGENTS.md：
- * 引入新依赖前先回答现有手写实现缺什么——图片加载一把 LruCache 足够）。
- *
- * 复用到所有列表/详情/首页卡片：传 url + ImageView，异步拉、内存缓存、view 被复用后不串图。
+ * 放在 components 而不是屏幕层：AGENTS.md 要求「屏幕层不碰 OkHttp」——图片加载是唯一需要
+ * 直接出网的展示组件，收敛到 components 一处，屏幕只调 [LegacyImage.load]，不持有 OkHttpClient。
+ * 不引 Glide/Coil：一把 LruCache + OkHttp 足够（引入前先回答现有手写缺什么——不缺）。
  */
 object LegacyImage {
 

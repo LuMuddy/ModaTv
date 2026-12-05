@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
+import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.data.ApiException
 import com.moda.tv.data.Repo
 import com.moda.tv.model.VideoItem

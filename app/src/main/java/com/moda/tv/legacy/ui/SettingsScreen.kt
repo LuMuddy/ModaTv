@@ -44,8 +44,8 @@ class SettingsScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, 
     private fun build() {
         val st = vm.playerSettings.value
         column.addView(header(context.getString(R.string.settings_group_playback_title)))
-        column.addView(info(context.getString(R.string.settings_playback_core) + "：" + st.playerCore.name))
-        column.addView(info(context.getString(R.string.settings_playback_decoder) + "：" + st.decoderMode.name))
+        column.addView(info(context.getString(R.string.settings_playback_core) + "：" + context.getString(st.playerCore.labelRes)))
+        column.addView(info(context.getString(R.string.settings_playback_decoder) + "：" + context.getString(st.decoderMode.labelRes)))
         column.addView(info(context.getString(R.string.settings_playback_default_speed) + "：" + st.speed + "x"))
 
         column.addView(header(context.getString(R.string.settings_group_network_title)))
