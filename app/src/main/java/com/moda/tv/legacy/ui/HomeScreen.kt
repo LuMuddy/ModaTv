@@ -49,27 +49,30 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         orientation = VERTICAL
         setBackgroundColor(LegacyColors.bg)
 
-        // ---- 顶部工具条：tab + 动作 ----
-        val toolbarRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        // ---- 工具栏第一行：分类 tab（19 个，横向滚动）----
+        val tabsRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         for (tab in HomeTab.entries) {
             val chip = makeChip(context.getString(tab.titleRes))
             chip.setOnClickListener { vm.selectHomeTab(tab) }
             tabChips[tab] = chip
-            toolbarRow.addView(chip)
+            tabsRow.addView(chip)
         }
-        toolbarRow.addView(divider())
-        toolbarRow.addView(actionChip(R.string.home_action_search) { vm.push(Dest.Search) })
-        toolbarRow.addView(actionChip(R.string.home_action_history) { vm.push(Dest.History) })
-        toolbarRow.addView(actionChip(R.string.home_action_favorites) { vm.push(Dest.Favorites) })
-        toolbarRow.addView(actionChip(R.string.home_action_completed) { vm.push(Dest.Completed) })
-        toolbarRow.addView(actionChip(R.string.home_action_settings) { vm.push(Dest.Settings) })
-        toolbarRow.addView(actionChip(R.string.home_action_refresh) { vm.refreshHome() })
-
-        val scroller = HorizontalScrollView(context).apply {
+        val tabsScroller = HorizontalScrollView(context).apply {
             isFillViewport = false
-            addView(toolbarRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(tabsRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        addView(scroller, LinearLayout.LayoutParams(MATCH, WRAP))
+        addView(tabsScroller, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        // ---- 工具栏第二行：动作 ----
+        // 单独一行，而不是塞在 19 个 tab 后面：否则遥控器要一路右推十几个 tab 才够得着，实际不可达
+        val actionsRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        actionsRow.addView(actionChip(R.string.home_action_search) { vm.push(Dest.Search) })
+        actionsRow.addView(actionChip(R.string.home_action_history) { vm.push(Dest.History) })
+        actionsRow.addView(actionChip(R.string.home_action_favorites) { vm.push(Dest.Favorites) })
+        actionsRow.addView(actionChip(R.string.home_action_completed) { vm.push(Dest.Completed) })
+        actionsRow.addView(actionChip(R.string.home_action_settings) { vm.push(Dest.Settings) })
+        actionsRow.addView(actionChip(R.string.home_action_refresh) { vm.refreshHome() })
+        addView(actionsRow, LinearLayout.LayoutParams(MATCH, WRAP))
 
         // ---- 内容 ----
         statusFrame.addView(recycler, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -107,10 +110,10 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         }
         // 首焦点：进首页把焦点落到第一张卡片（数据规模变化后重试几帧，避免被工具栏抢走）
         recycler.post {
-            // 只在首次进入、且整屏还没有焦点时抢首焦点；否则每次状态刷新都会把焦点从工具条拽到卡片墙（踩过的坑）
-            if (!didInitialFocus && findFocus() == null && recycler.childCount > 0 && adapter.itemCount > 0) {
+            // 首次进入就把焦点放到第一张卡片（电视首焦点应在内容区，不在工具条）；只做一次，避免后续刷新抢焦点
+            if (!didInitialFocus && recycler.childCount > 0 && adapter.itemCount > 0) {
                 recycler.getChildAt(0)?.requestFocus()
-                if (findFocus() != null) didInitialFocus = true
+                didInitialFocus = true
             }
         }
     }

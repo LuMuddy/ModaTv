@@ -1,6 +1,7 @@
 package com.moda.tv
 
 import android.os.Bundle
+import android.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -69,10 +70,20 @@ class MainActivity : AppCompatActivity() {
      */
     @Deprecated("AppCompat 兼容入口，View 版暂用；后续可换 OnBackPressedDispatcher")
     override fun onBackPressed() {
-        if (vm.authReady && vm.authSession.value != null && vm.stack.size > 1) {
-            if (vm.current is Dest.Player) vm.flushHistory()
-            vm.pop()
-            router.render()
+        if (vm.authReady && vm.authSession.value != null) {
+            if (vm.stack.size > 1) {
+                if (vm.current is Dest.Player) vm.flushHistory()
+                vm.pop()
+                router.render()
+            } else {
+                // 首页返回：先确认再退出（电视上误触返回直接闪退很恼人）
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.dialog_exit_title)
+                    .setMessage(R.string.dialog_exit_message)
+                    .setNegativeButton(R.string.common_cancel, null)
+                    .setPositiveButton(R.string.dialog_exit_confirm) { _, _ -> finish() }
+                    .show()
+            }
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
