@@ -148,7 +148,7 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/release/ModaTv${VERSION}.apk"
           if [ ! -f "$APK" ]; then
-            echo "::error::没有生成 $APK，实际产物："
+            echo "::error::没有生成 ${APK}，实际产物："
             ls -l app/build/outputs/apk/release/ || true
             exit 1
           fi
@@ -161,41 +161,22 @@ jobs:
           path: app/build/outputs/apk/release/ModaTv*.apk
           if-no-files-found: error
 
-      # 不用 action 的 generate_release_notes：它只列**合并的 PR**，而这个仓库是直接
-      # push 到 master、没有 PR，所以生成出来只剩一行 "Full Changelog"，等于没有说明
-      # （v1.0.2 就是这样）。改成自己从上一个 tag 起列提交标题。
-      # 只写纯文本、不写 markdown 标题和链接：同一份正文既要显示在 Release 页面，
-      # 也要经 UpdateSource.stripHtml 显示在电视的更新弹窗里，带 # 和 [](url) 会很怪。
+      # 发版说明缺失不阻断发版：docs/release-notes/<tag>.md 是**给用户看的**更新日志，
+      # 没写就把更新内容留空（客户端会显示「这一版没有填写更新说明」），不能因此发不了版。
+      # 但也别拿一堆 commit 标题凑数——提交标题是开发视角，不是用户视角
+      # （以前那套自动列表还会带上版本号标题行 + `- ` 破折号 + 「完整对比」页脚，正好是新格式禁止的样子）。
+      # 有就用手写正文：同一份正文既进 Release 页面，也经 UpdateSource.stripHtml 进电视的更新弹窗。
       - name: 生成发版说明
         if: github.ref_type == 'tag'
         run: |
           set -euo pipefail
-          # 手写优先：docs/release-notes/<tag>.md 存在就直接用它。
-          # 自动生成只能列提交标题，而「这次到底改了什么、用户要不要动手」需要人写；
-          # 仓库里没有这一版的手写文件时才退回自动列表。
-          if [ -f "docs/release-notes/$GITHUB_REF_NAME.md" ]; then
-            cp "docs/release-notes/$GITHUB_REF_NAME.md" RELEASE_NOTES.md
-            cat RELEASE_NOTES.md
-            exit 0
-          fi
-          PREV="$(git tag --sort=-creatordate | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)"
-          if [ -n "$PREV" ]; then
-            RANGE="$PREV..$GITHUB_SHA"
-            FOOT="完整对比：https://github.com/$GITHUB_REPOSITORY/compare/${PREV}...${GITHUB_REF_NAME}"
+          NOTES="docs/release-notes/$GITHUB_REF_NAME.md"
+          if [ -f "$NOTES" ]; then
+            cp "$NOTES" RELEASE_NOTES.md
           else
-            # 没有上一个 tag（比如被删了）就只能列最近这些提交，别把整部历史倒出来
-            RANGE="$GITHUB_SHA"
-            FOOT="全部提交：https://github.com/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME"
+            echo "::warning::没有手写发版说明 ${NOTES}，本次更新内容为空（格式见 CONTRIBUTING.md「发版说明」）"
+            : > RELEASE_NOTES.md
           fi
-          {
-            echo "$GITHUB_REF_NAME"
-            echo
-            # ci / docs / style / test 是维护者视角的噪音，用户只关心能用上什么
-            git log --no-merges --max-count=30 --pretty='- %s' "$RANGE" \
-              | grep -Ev '^- (ci|docs|style|test)(\(|:)' || true
-            echo
-            echo "$FOOT"
-          } > RELEASE_NOTES.md
           cat RELEASE_NOTES.md
 
       - name: 发布到 GitHub Release
