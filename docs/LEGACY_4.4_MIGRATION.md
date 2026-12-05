@@ -59,13 +59,22 @@ ABI：`arm64-v8a` + `armeabi-v7a`（老盒子基本是 armv7，新机 arm64）�
 
 - [x] **P0 地基**：分支 + minSdk 19 + 依赖降级 + `legacy/state` 垫片 + IJK-only + 删 Compose UI。
       目标产物：`assembleDebug` 在 minSdk 19 下编译通过，起屏能拉到首页数据（第一块纵向切片）。
-- [ ] **P1 首页**：Tab 横向栏 + 卡片墙（RecyclerView + 手搓图片加载）+ 焦点/首焦点 + 刷新。
-- [ ] **P2 授权门**：扫码/授权码（QrCode 用 zxing 本地生成，View 版）+ 轮询。
-- [ ] **P3 详情**：简介 + 选集网格 + 收藏/续播落点 + D-Pad。
-- [ ] **P4 播放**：SurfaceView + IJK + OSD（进度/播放暂停/换档位/选集/倍速/内核）+ 返回分层。
-- [ ] **P5 列表页**：历史 / 已看完 / 收藏（RecyclerView 三连）+ 删除。
-- [ ] **P6 设置**：播放 / 网络 / 关于三子页 + 版权弹窗 + 更新弹窗 + 退出确认。
-- [ ] **P7 收尾**：真机走查遥控器六键、`assembleDebug`、内存/弱机压测。
+- [x] **P1 首页**（MVP）：Tab 横向栏 + 卡片墙（RecyclerView + 手搓图片加载）+ 焦点/首焦点 + 刷新。
+- [x] **P2 授权门**：扫码/授权码（QrCode 用 zxing 本地生成，View 版）+ 1.5s 轮询。
+- [x] **P3 详情**（MVP）：简介 + 选集网格 + 收藏/续播落点 + D-Pad。
+- [x] **P4 播放**（MVP）：SurfaceView + IJK + 进度/播放暂停/快退快进；OSD 面板（选集/档位/倍速）待补。
+- [x] **P5 列表页**：历史 / 已看完 / 收藏（共用一个 LibraryScreen）+ 清空。
+- [x] **P6 设置**（MVP）：播放信息 + 数据清理 + 关于（三子页合并为一屏）。
+- [ ] **P7 收尾**：真机走查遥控器六键、API19 真盒子全链路、内存/弱机压测。
+
+## 六、Android 4.4 兼容性静态校验（已完成）
+
+- `./gradlew :app:lintDebug`：**0 errors**（NewApi 全部清零）。
+- 修复的会在 4.4 直接崩的 Java8/API24 调用：
+  - `ConcurrentHashMap.newKeySet()` → `Collections.newSetFromMap(ConcurrentHashMap)`（字段初始化即会解析，4.4 上 NoSuchMethodError）
+  - `ConcurrentHashMap.computeIfAbsent()` → `getOrPut`（ConcurrentMap 走 putIfAbsent）
+  - `KeySetView.clear()` → 随上一条一并消除
+- 已知仍需真机确认的运行时项：4.4 的 TLS1.2（后端需保留 TLS1.2）、弱机软解性能。
 
 > 说明：P1 之后每一屏都从 `git show master:app/src/main/java/...` 取原 Compose 实现的逻辑，
 > 按 AGENTS.md 的遥控器纪律（六键语义、单一焦点源、返回分层）重写为 View。
