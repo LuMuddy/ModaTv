@@ -431,13 +431,17 @@ class TvViewModel(private val app: Context) : ViewModel() {
      * 用途是闸门而不是缓存：结算之后历史里那条已经被删掉，
      * 没有这个集合的话下一帧的进度上报会立刻把它写回去。
      */
-    private val completedVids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // API19 安全：ConcurrentHashMap.newKeySet() 是 Java8/API24，4.4 上会 NoSuchMethodError；
+    // Collections.newSetFromMap（API9）拿到同样的并发 Set 语义
+    private val completedVids: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /** 已取到的封面：cid → uri。写历史时同步读这里，绝不为了封面等网络 */
     private val covers = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** 正在取封面的 cid；用 Set 语义去重，抢输的调用方直接返回 */
-    private val coverInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val coverInFlight: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /**
      * 后台补一次封面，拿到后回写。与写记录完全解耦：记录该落盘就落盘，

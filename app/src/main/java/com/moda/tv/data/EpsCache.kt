@@ -58,7 +58,8 @@ internal object EpsCache {
             if (BuildConfig.DEBUG) Log.d(TAG, "复用 eps $cid（${why.ifBlank { "未标注" }}）")
             return it
         }
-        val lock = locks.computeIfAbsent(cid) { Mutex() }
+        // API19 安全：ConcurrentHashMap.computeIfAbsent 是 Java8/API24；getOrPut 在 ConcurrentMap 上走 putIfAbsent
+        val lock = locks.getOrPut(cid) { Mutex() }
         return lock.withLock {
             // 等锁期间别的分支可能刚拉完同一个 cid：这里必须再查一次，
             // 否则单飞只在第一个等待者身上生效，第三个分支照样再打一遍
