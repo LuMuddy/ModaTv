@@ -739,7 +739,7 @@ class TvViewModel(private val app: Context) : ViewModel() {
     // 为什么不影响线上：整段被 BuildConfig.DEBUG 短路，且 loadDetail/startPlayer 在 debugMode 下不发起网络。
     private var debugMode = false
 
-    fun debugSeedDemo() {
+    fun debugSeedDemo(urlOverride: String? = null) {
         if (!BuildConfig.DEBUG) return
         debugMode = true
         authKnown = true
@@ -758,7 +758,7 @@ class TvViewModel(private val app: Context) : ViewModel() {
         detailLoading = false; detailError = null; detailTier = null
         player = PlayerUi.Ready(
             cid = "demo1", vid = "dvid1", title = "演示剧集 1", episodeIndex = 1, episodeLabel = "第1集",
-            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            url = urlOverride ?: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
             hlsUrl = "", tiers = emptyList(), selectedTier = null, startPositionMs = 0L, episodes = eps,
         )
     }

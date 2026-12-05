@@ -29,7 +29,7 @@ class MainActivity : AppCompatActivity() {
         vm = TvViewModel(applicationContext)
         // 仅 debug：adb 带 --ez demo true 启动时注入演示数据，便于无后端时在模拟器走查 UI
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("demo", false) == true) {
-            vm.debugSeedDemo()
+            vm.debugSeedDemo(intent?.getStringExtra("url"))
             // 可选：--es route settings|history|completed|favorites|search|detail|player 直接落到某屏走查
             when (intent?.getStringExtra("route")) {
                 "settings" -> vm.push(Dest.Settings)
