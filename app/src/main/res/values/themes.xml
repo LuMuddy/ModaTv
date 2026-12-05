@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ModaTv" parent="@android:style/Theme.Material.NoActionBar">
+    <!--
+      4.4 分支：父主题从 @android:style/Theme.Material.NoActionBar 换成 AppCompat。
+      Theme.Material 是 API 21 才有的，Android 4.4 上引用它会直接崩溃/编译报错。
+      AppCompat 的 NoActionBar 深色主题从 API 14 起可用。
+    -->
+    <style name="Theme.ModaTv" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">#0B0B0F</item>
+        <item name="android:windowNoTitle">true</item>
     </style>
 </resources>

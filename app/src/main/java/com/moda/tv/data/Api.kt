@@ -8,10 +8,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -76,7 +76,8 @@ object Api {
 
     private const val TAG = "Api"
 
-    private val JSON = "application/json".toMediaType()
+    // OkHttp 3.12（支持 4.4）：没有 4.x 的 toMediaType()/toRequestBody() Kotlin 扩展，用 Java 静态方法
+    private val JSON = MediaType.parse("application/json")!!
 
     /**
      * 全应用**唯一**的出网入口。
@@ -105,7 +106,7 @@ object Api {
             .apply { if (token.isNotBlank()) header("X-Auth-Session", token) }
             // 指纹始终带：未授权时它是唯一的身份，服务端据此决定放不放行、把 token 绑给谁
             .header("X-Auth-Fp", FP)
-            .post(body.toString().toRequestBody(JSON))
+            .post(RequestBody.create(JSON, body.toString()))
             .build()
         // 只 cancel 协程打不断阻塞的 execute()：旧请求会照跑完、照打后端，于是「先 cancel 再 launch」
         // 的调用点（扫码轮询、后台核验）会并发发出重复请求。把取消绑到 OkHttp 的 call 上，
@@ -116,18 +117,18 @@ object Api {
         }
         val text = try {
             call.execute().use { resp ->
-                val t = resp.body?.string().orEmpty()
+                val t = resp.body()?.string().orEmpty()
                 // 401 单列成 Unauthorized：它要说的是"这份凭据无效，去重新授权"，
                 // 而不是"服务端这次出错，稍后重试"——和别的非 2xx 混成 Http(code) 就说不出这句话
                 // 带着凭据被拒 = 这份 token 已被后台判死：广播出去，由 ViewModel 统一作废会话、
                 // 回到首页并停在授权门。兑换/补信息（requireAuth = false）不算——那时本来就没有有效凭据，
                 // 它们的 401 只是"这张码不能用"
-                if (resp.code == 401) {
+                if (resp.code() == 401) {
                     if (requireAuth) AuthSignal.reportInvalid()
                     throw ApiException(AppError.Unauthorized)
                 }
                 // 非 2xx 与「2xx 但空体」是两回事：前者是服务端故障码，后者是后端/代理返回了空
-                if (!resp.isSuccessful) throw ApiException(AppError.Http(resp.code))
+                if (!resp.isSuccessful) throw ApiException(AppError.Http(resp.code()))
                 if (t.isBlank()) throw ApiException(AppError.EmptyPayload)
                 t
             }

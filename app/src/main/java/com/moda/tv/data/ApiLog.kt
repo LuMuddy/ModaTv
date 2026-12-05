@@ -18,5 +18,5 @@ private val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterc
  */
 internal val apiLogInterceptor: Interceptor = Interceptor { chain ->
     val req = chain.request()
-    if (req.url.toString().startsWith(Api.BASE)) logging.intercept(chain) else chain.proceed(req)
+    if (req.url().toString().startsWith(Api.BASE)) logging.intercept(chain) else chain.proceed(req)
 }

@@ -101,8 +101,8 @@ object CarouselSource {
                 .header("Accept", "text/html,application/xhtml+xml")
                 .build()
             val html = htmlClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) error("HTTP ${resp.code()}")
+                resp.body()?.string().orEmpty()
             }
             if (html.isBlank()) error("$url 返回空 HTML")
             HtmlCards.parse(html, limit)

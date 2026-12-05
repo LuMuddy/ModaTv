@@ -1,6 +1,7 @@
 package com.moda.tv
 
 import android.app.Application
+import androidx.multidex.MultiDexApplication
 import com.moda.tv.data.Api
 import com.moda.tv.data.Auth
 import com.moda.tv.data.Crash
@@ -8,7 +9,7 @@ import com.moda.tv.data.local.AuthSessionStoreImpl
 import com.moda.tv.data.local.DeviceFingerprint
 import kotlinx.coroutines.runBlocking
 
-class ModaApp : Application() {
+class ModaApp : MultiDexApplication() {
 
     /**
      * token 与指纹都是持久化/派生身份，必须在任何请求发出之前注入。

@@ -84,10 +84,10 @@ object UpdateDownloader {
             runInterruptible(Dispatchers.IO) {
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        Log.w(TAG, "APK 下载失败：HTTP ${resp.code}")
-                        throw ApiException(AppError.Http(resp.code))
+                        Log.w(TAG, "APK 下载失败：HTTP ${resp.code()}")
+                        throw ApiException(AppError.Http(resp.code()))
                     }
-                    val body = resp.body ?: throw ApiException(AppError.EmptyPayload)
+                    val body = resp.body() ?: throw ApiException(AppError.EmptyPayload)
                     tmp.parentFile?.mkdirs()
                     body.byteStream().use { input ->
                         FileOutputStream(tmp).use { output ->

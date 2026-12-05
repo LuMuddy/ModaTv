@@ -92,10 +92,10 @@ object UpdateSource {
         return try {
             Api.http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    Log.i(TAG, "version.json 取不到：HTTP " + resp.code)
+                    Log.i(TAG, "version.json 取不到：HTTP " + resp.code())
                     null
                 } else {
-                    JSONObject(resp.body?.string().orEmpty())
+                    JSONObject(resp.body()?.string().orEmpty())
                         .optInt("versionCode", 0)
                         .takeIf { it > 0 }
                 }
@@ -120,10 +120,10 @@ object UpdateSource {
                 // 非 2xx 在这里归成 Network：对本层而言「GitHub 或中间链路没给我们内容」
                 // 与断网对用户是同一件事（稍后重试），错误码只进日志
                 if (!resp.isSuccessful) {
-                    Log.w(TAG, "版本检查失败：HTTP ${resp.code}")
+                    Log.w(TAG, "版本检查失败：HTTP ${resp.code()}")
                     throw ApiException(AppError.Network)
                 }
-                resp.body?.string().orEmpty()
+                resp.body()?.string().orEmpty()
             }
         } catch (e: IOException) {
             Log.w(TAG, "版本检查网络失败：${e.message}")

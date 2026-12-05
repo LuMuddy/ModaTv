@@ -4,11 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.annotation.StringRes
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+// 4.4 分支：把 Compose 的状态原语换成不用 Compose 的可观察垫片，ViewModel 逻辑零改动复用。
+import com.moda.tv.legacy.state.getValue
+import com.moda.tv.legacy.state.mutableStateListOf
+import com.moda.tv.legacy.state.mutableStateMapOf
+import com.moda.tv.legacy.state.mutableStateOf
+import com.moda.tv.legacy.state.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moda.tv.BuildConfig

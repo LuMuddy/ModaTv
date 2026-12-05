@@ -425,8 +425,8 @@ object Repo {
             .get()
             .build()
         val text = Api.http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw ApiException(AppError.Http(resp.code))
-            resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw ApiException(AppError.Http(resp.code()))
+            resp.body()?.string().orEmpty()
         }
         if (text.isBlank()) throw ApiException(AppError.EmptyPayload)
         val list = org.json.JSONObject(text)
