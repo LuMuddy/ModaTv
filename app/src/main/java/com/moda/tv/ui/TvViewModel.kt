@@ -735,6 +735,34 @@ class TvViewModel(private val app: Context) : ViewModel() {
 
     // ---------------- 导航 ----------------
 
+    // ---- 仅 debug：无后端/无授权时在模拟器走查 UI 用的演示数据注入（release 永久不生效）----
+    // 为什么不影响线上：整段被 BuildConfig.DEBUG 短路，且 loadDetail/startPlayer 在 debugMode 下不发起网络。
+    private var debugMode = false
+
+    fun debugSeedDemo() {
+        if (!BuildConfig.DEBUG) return
+        debugMode = true
+        authKnown = true
+        sessionState.value = AuthSession(token = "debug-preview", accName = "预览账号")
+        val items = (1..16).map { i ->
+            com.moda.tv.model.VideoItem(cid = "demo$i", vid = "", title = "演示剧集 $i", cover = "")
+        }
+        feedState.clear()
+        loadingTabs.clear()
+        feedState[HomeTab.Recommend] = HomeFeed(items, System.currentTimeMillis(), false)
+        val eps = (1..12).map { com.moda.tv.model.Episode(vid = "dvid$it", index = it, label = "第${it}集") }
+        detail = SeriesDetail(
+            cid = "demo1", title = "演示剧集 1", episodes = eps, tiers = emptyList(), cover = "",
+            description = "这是一段用于 4.4 UI 走查的演示简介。", actors = listOf("演员甲", "演员乙"), category = "电视剧",
+        )
+        detailLoading = false; detailError = null; detailTier = null
+        player = PlayerUi.Ready(
+            cid = "demo1", vid = "dvid1", title = "演示剧集 1", episodeIndex = 1, episodeLabel = "第1集",
+            url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+            hlsUrl = "", tiers = emptyList(), selectedTier = null, startPositionMs = 0L, episodes = eps,
+        )
+    }
+
     fun push(dest: Dest) {
         when (dest) {
             is Dest.Home -> Unit
@@ -1185,6 +1213,7 @@ class TvViewModel(private val app: Context) : ViewModel() {
     // ---------------- 详情 ----------------
 
     private fun loadDetail(dest: Dest.Detail) {
+        if (debugMode) return
         detailJob?.cancel()
         detail = null
         detailError = null
@@ -1489,6 +1518,7 @@ class TvViewModel(private val app: Context) : ViewModel() {
     // ---------------- 播放 ----------------
 
     private fun startPlayer(dest: Dest.Player) {
+        if (debugMode) return
         playerJob?.cancel()
         // 换集/重进先清空弹幕：上一集的窗口既不该显示，也不该被复用
         resetDanmakuWindow()

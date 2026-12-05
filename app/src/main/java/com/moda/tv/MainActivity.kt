@@ -26,6 +26,20 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         vm = TvViewModel(applicationContext)
+        // 仅 debug：adb 带 --ez demo true 启动时注入演示数据，便于无后端时在模拟器走查 UI
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("demo", false) == true) {
+            vm.debugSeedDemo()
+            // 可选：--es route settings|history|completed|favorites|search|detail|player 直接落到某屏走查
+            when (intent?.getStringExtra("route")) {
+                "settings" -> vm.push(Dest.Settings)
+                "history" -> vm.push(Dest.History)
+                "completed" -> vm.push(Dest.Completed)
+                "favorites" -> vm.push(Dest.Favorites)
+                "search" -> vm.push(Dest.Search)
+                "detail" -> vm.push(Dest.Detail("demo1", "演示剧集 1"))
+                "player" -> vm.push(Dest.Player("demo1", "dvid1", "演示剧集 1", 1))
+            }
+        }
         router = LegacyRouter(this, vm) { finish() }
         setContentView(router)
 
