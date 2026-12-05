@@ -105,7 +105,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         val episodes = detail?.episodes.orEmpty()
         val resume = vm.detailResume.value
         val completed = vm.detailCompletedIndexes.value
-        adapter.submit(episodes, completed, resume.vid, resume.episodeIndex)
+        adapter.submit(episodes, completed, resume.vid, resume.episodeIndex, resume.positionMs)
 
         when {
             vm.detailLoading && episodes.isEmpty() -> {
@@ -163,17 +163,24 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         if (onClick != null) setOnClickListener { onClick() }
     }
 
+    private fun fmt(ms: Long): String {
+        val t = (ms / 1000L).toInt()
+        return String.format("%02d:%02d", t / 60, t % 60)
+    }
+
     private inner class EpisodeAdapter(private val onClick: (Episode) -> Unit) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
         private var items: List<Episode> = emptyList()
         private var completed: Set<Int> = emptySet()
         private var resumeVid: String = ""
         private var resumeIndex: Int = -1
+        private var resumePosMs: Long = 0L
 
-        fun submit(list: List<Episode>, done: Set<Int>, rVid: String, rIndex: Int) {
+        fun submit(list: List<Episode>, done: Set<Int>, rVid: String, rIndex: Int, rPos: Long) {
             items = list
             completed = done
             resumeVid = rVid
             resumeIndex = rIndex
+            resumePosMs = rPos
             notifyDataSetChanged()
         }
 
@@ -204,7 +211,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
             val resume = (ep.vid.isNotBlank() && ep.vid == resumeVid) || (resumeVid.isBlank() && ep.index == resumeIndex)
             holder.view.text = buildString {
                 append(ep.label)
-                if (resume) append(" · ").append(context.getString(R.string.detail_continue_play))
+                if (resume) append(" · ").append(context.getString(R.string.detail_continue_play, fmt(resumePosMs)))
                 if (done) append(" ").append(context.getString(R.string.lib_done_badge))
             }
             holder.view.setTextColor(if (resume) LegacyColors.accent else LegacyColors.text)

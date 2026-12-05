@@ -105,8 +105,8 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
 
     private fun confirmClear() {
         val msg = when (kind) {
-            LibraryKind.History -> context.getString(R.string.lib_hist_clear_message)
-            LibraryKind.Completed -> context.getString(R.string.lib_done_clear_message)
+            LibraryKind.History -> context.getString(R.string.lib_hist_clear_message, flow.value.size)
+            LibraryKind.Completed -> context.getString(R.string.lib_done_clear_message, flow.value.size)
             LibraryKind.Favorites -> context.getString(R.string.lib_fav_clear_message, flow.value.size)
         }
         AlertDialog.Builder(context)

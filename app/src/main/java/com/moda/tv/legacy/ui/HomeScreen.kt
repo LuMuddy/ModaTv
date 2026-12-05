@@ -99,13 +99,13 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
                 recycler.visibility = View.VISIBLE
             }
             vm.homeLoading -> {
-                showStatus(context.getString(R.string.home_loading_tab))
+                showStatus(context.getString(R.string.home_loading_tab, context.getString(vm.homeTab.titleRes)))
             }
             vm.homeError != null -> {
                 showStatus(appErrorText(context, vm.homeError!!) + "\n" + context.getString(R.string.core_retry))
             }
             else -> {
-                showStatus(context.getString(R.string.home_empty_tab))
+                showStatus(context.getString(R.string.home_empty_tab, context.getString(vm.homeTab.titleRes)))
             }
         }
         // 首焦点：进首页把焦点落到第一张卡片（数据规模变化后重试几帧，避免被工具栏抢走）

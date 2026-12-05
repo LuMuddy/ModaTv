@@ -91,7 +91,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             try {
                 val list = Repo.search(q)
                 adapter.submit(list)
-                status.text = if (list.isEmpty()) context.getString(R.string.search_no_result)
+                status.text = if (list.isEmpty()) context.getString(R.string.search_no_result, q)
                 else context.getString(R.string.search_result_count, list.size)
             } catch (e: ApiException) {
                 status.text = appErrorText(context, e.error)
