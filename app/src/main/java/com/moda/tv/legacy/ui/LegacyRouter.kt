@@ -11,14 +11,19 @@ import android.widget.TextView
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
 
-/** 4.4 分支统一配色（与 master 的 ModaColors 对齐）。 */
+/** 4.4 分支统一配色，严格对齐 master 的 ModaColors。 */
 object LegacyColors {
     val bg = 0xFF0B0B0F.toInt()
-    val surface = 0xFF15151C.toInt()
-    val surfaceFocused = 0xFF2A3550.toInt()
-    val text = 0xFFEAEAF0.toInt()
+    val surface = 0xFF15161C.toInt()
+    val surfaceHigh = 0xFF1F2129.toInt()
+    /** 兼容旧引用名：等价 surfaceHigh */
+    val surfaceFocused = 0xFF1F2129.toInt()
+    val accent = 0xFF2A5FD6.toInt()
+    val accentSoft = 0xFF3568DE.toInt()
+    val text = 0xFFF2F3F7.toInt()
     val textDim = 0xFF9AA0AE.toInt()
-    val accent = 0xFF3D7BFF.toInt()
+    val focus = 0xFFFFFFFF.toInt()
+    val danger = 0xFFFF6B6B.toInt()
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
