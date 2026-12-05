@@ -56,7 +56,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## 六、待真机确认
 
 - **API19 真盒子**：4.4 的 TV 镜像只有 x86，Apple 芯片模拟器跑不了；需真机走查弱机软解与遥控器手感。
-- **真实后端直链播放**：需微信扫码授权后取真实 playLink 起播（当前用本地流验证了内核与 OSD）。
+- **真实后端直链播放**：🟢 已实测通过——微信扫码授权后，首页/详情/播放全部走真实后端：
+  首页真实片单、详情真实简介/主演/选集、起播拿到真实直链（IJK `first frame decoded` +
+  `VIDEO_RENDERING_START`），画面右上 `960P`、进度 `00:05/01:34`、内嵌字幕正常。
 
 ## 七、Debug 走查工具（仅 debug 构建生效，release 无影响）
 
