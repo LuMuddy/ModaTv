@@ -214,7 +214,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         recycler.visibility = if (adapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
     }
 
-    private class PosterImageView(context: Context) : ImageView(context) {
+    private class PosterImageView(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
         init { scaleType = ImageView.ScaleType.CENTER_CROP }
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -260,7 +260,6 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
                 isFocusable = true
                 isFocusableInTouchMode = true
                 setBackgroundResource(R.drawable.legacy_card_normal)
-                clipToOutline = true
             }
             val coverBox = FrameLayout(context)
             val poster = PosterImageView(context)

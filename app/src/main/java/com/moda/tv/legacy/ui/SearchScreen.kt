@@ -202,7 +202,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(10) }
     }
 
-    private class Poster(context: Context) : ImageView(context) {
+    private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
         init { scaleType = ImageView.ScaleType.CENTER_CROP }
         override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
     }
@@ -214,7 +214,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; isFocusable = true; isFocusableInTouchMode = true
-                setBackgroundResource(R.drawable.legacy_card_normal); clipToOutline = true
+                setBackgroundResource(R.drawable.legacy_card_normal)
             }
             val poster = Poster(context)
             val cover = FrameLayout(context)

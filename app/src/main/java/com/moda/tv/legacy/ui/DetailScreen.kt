@@ -39,7 +39,6 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         setBackgroundResource(R.drawable.legacy_cover14)
-        clipToOutline = true
     }
     private val titleView = TextView(context).apply {
         setTextColor(LegacyColors.text)

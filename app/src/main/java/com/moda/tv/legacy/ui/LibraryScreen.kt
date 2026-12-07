@@ -143,7 +143,7 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    private class Poster(context: Context) : ImageView(context) {
+    private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
         init { scaleType = ScaleType.CENTER_CROP }
         override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
     }
@@ -168,7 +168,7 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
             val card = LinearLayout(context).apply {
                 id = View.generateViewId()
                 orientation = VERTICAL; isFocusable = true; isFocusableInTouchMode = true
-                setBackgroundResource(R.drawable.legacy_card_normal); clipToOutline = true
+                setBackgroundResource(R.drawable.legacy_card_normal)
             }
             val cover = FrameLayout(context)
             val poster = Poster(context)

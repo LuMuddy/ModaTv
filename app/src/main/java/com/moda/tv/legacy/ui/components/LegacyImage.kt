@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.widget.ImageView
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,16 +36,24 @@ object LegacyImage {
         view.setBackgroundColor(placeholderColor)
         if (url.isBlank()) return
         cache.get(url)?.let {
-            view.setImageBitmap(it)
+            setRounded(view, it)
             return
         }
         scope.launch {
             val bmp = withContext(Dispatchers.IO) { fetch(url) }
             if (bmp != null && view.tag == url) {
                 cache.put(url, bmp)
-                view.setImageBitmap(bmp)
+                setRounded(view, bmp)
             }
         }
+    }
+
+    private fun setRounded(view: ImageView, bmp: Bitmap) {
+        // API19 没有 setClipToOutline（API21+），用 RoundedBitmapDrawable 画圆角（API14+）
+        val d = RoundedBitmapDrawableFactory.create(view.resources, bmp)
+        d.setCornerRadius(12f * view.resources.displayMetrics.density)
+        d.setAntiAlias(true)
+        view.setImageDrawable(d)
     }
 
     private fun fetch(url: String): Bitmap? {
