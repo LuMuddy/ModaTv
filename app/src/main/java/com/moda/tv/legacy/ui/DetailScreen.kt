@@ -1,15 +1,21 @@
 package com.moda.tv.legacy.ui
 
 import android.content.Context
+import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
+import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.model.Episode
+import com.moda.tv.model.LibraryEntry
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -19,69 +25,109 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 详情页（View 版）：简介 + 选集网格 + 收藏/续播落点 + D-Pad。
- * 数据全部来自复用的 TvViewModel（detail/detailLoading/detailError 走 LegacyStateBus，
- * 收藏/续播/已看完是 StateFlow，这里收集后刷新）。
+ * 详情页（View 版，按 master DetailScreen 高保真）。
+ * 左海报(200dp, 3:4) + 右标题/播放 CTA/简介，选集为横向封面卡片轨道；配色字号对齐 ModaColors/TvTitle。
  */
 class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Detail) : LegacyScreen(context, vm) {
 
-    private var didInitialFocus = false
-
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var lastRailSig = ""
+    private var didFocusCta = false
 
+    private val scroll = ScrollView(context)
+    private val column = LinearLayout(context).apply { orientation = VERTICAL }
+    private val cover = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        setBackgroundResource(R.drawable.legacy_poster_round)
+        clipToOutline = true
+    }
     private val titleView = TextView(context).apply {
         setTextColor(LegacyColors.text)
-        textSize = 24f
-        maxLines = 1
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
+        typeface = Typeface.DEFAULT_BOLD
+        maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(12), 0, 0, 0)
     }
-    private val favBtn = chip(context.getString(R.string.home_action_favorites))
+    private val favBtn = TextView(context)
+    private val metaView = TextView(context).apply {
+        setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setPadding(0, dp(4), 0, dp(8))
+    }
+    private val cta = TextView(context).apply {
+        setTextColor(0xFFFFFFFF.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(dp(32), dp(14), dp(32), dp(14))
+        setBackgroundResource(R.drawable.legacy_cta)
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
     private val descView = TextView(context).apply {
         setTextColor(LegacyColors.textDim)
-        textSize = 14f
-        maxLines = 3
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        maxLines = 6
         ellipsize = android.text.TextUtils.TruncateAt.END
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+        setPadding(0, dp(12), 0, dp(4))
     }
-    private val metaView = TextView(context).apply {
-        setTextColor(LegacyColors.textDim)
-        textSize = 13f
-        setPadding(dp(12), 0, dp(12), dp(6))
+    private val sectionTitle = TextView(context).apply {
+        setTextColor(LegacyColors.text)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        typeface = Typeface.DEFAULT_BOLD
     }
+    private val sectionCount = TextView(context).apply {
+        setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setPadding(dp(12), 0, 0, 0)
+    }
+    private val railRow = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val status = TextView(context).apply {
-        setTextColor(LegacyColors.textDim)
-        textSize = 16f
-        gravity = Gravity.CENTER
-        setPadding(dp(24), dp(16), dp(24), dp(16))
-    }
-    private val adapter = EpisodeAdapter { ep -> vm.push(Dest.Player(dest.cid, ep.vid, dest.title, ep.index)) }
-    private val recycler = RecyclerView(context).apply {
-        layoutManager = GridLayoutManager(context, 6)
-        adapter = this@DetailScreen.adapter
-        setPadding(dp(8), dp(4), dp(8), dp(24))
-        clipToPadding = false
+        setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        gravity = Gravity.CENTER; setPadding(dp(24), dp(24), dp(24), dp(24))
     }
 
     init {
-        orientation = VERTICAL
         setBackgroundColor(LegacyColors.bg)
 
-        val topBar = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(16), dp(16), 0) }
-        val back = chip(context.getString(R.string.search_back)) { vm.pop() }
-        topBar.addView(back)
-        topBar.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f))
-        topBar.addView(favBtn)
-        addView(topBar, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(descView, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(metaView, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(recycler, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        // 页头：左海报 + 右信息
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(dp(48), dp(30), dp(48), dp(8))
+        }
+        header.addView(cover, LinearLayout.LayoutParams(dp(200), dp(267)))
+        header.addView(View(context), LinearLayout.LayoutParams(dp(32), 1))
+        val info = LinearLayout(context).apply { orientation = VERTICAL }
+        val titleRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        titleRow.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f))
+        titleRow.addView(favBtn)
+        info.addView(titleRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        info.addView(metaView, LinearLayout.LayoutParams(MATCH, WRAP))
+        info.addView(cta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
+        info.addView(descView, LinearLayout.LayoutParams(MATCH, WRAP))
+        header.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
+        column.addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        // 选集：标题 + 横向轨道
+        val secRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(48), dp(20), dp(48), dp(8))
+        }
+        secRow.addView(sectionTitle); secRow.addView(sectionCount)
+        column.addView(secRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        val railScroll = HorizontalScrollView(context).apply {
+            isFillViewport = false
+            setPadding(dp(48), 0, dp(48), dp(24))
+            clipToPadding = false
+            addView(railRow, ViewGroup.LayoutParams(WRAP, WRAP))
+        }
+        column.addView(railScroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        column.addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        scroll.addView(column, ViewGroup.LayoutParams(MATCH, WRAP))
+        addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         favBtn.setOnClickListener { toggleFavorite() }
         status.setOnClickListener { if (vm.detailError != null) vm.retryDetail() }
 
-        // 这三个是 StateFlow（不经过 LegacyStateBus），收集后主动刷新收藏态/落点/角标
         scope.launch { vm.detailIsFavorite.collect { refresh() } }
         scope.launch { vm.detailResume.collect { refresh() } }
         scope.launch { vm.detailCompletedIndexes.collect { refresh() } }
@@ -89,78 +135,153 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
 
     override fun refresh() {
         val detail = vm.detail
-        titleView.text = detail?.title ?: dest.title
-        descView.text = detail?.description.orEmpty()
-        descView.visibility = if (descView.text.isBlank()) View.GONE else View.VISIBLE
-        val meta = buildString {
-            detail?.category?.takeIf { it.isNotBlank() }?.let { append(it) }
-            detail?.actors?.takeIf { it.isNotEmpty() }?.let { if (isNotEmpty()) append(" · "); append(it.joinToString(" ")) }
+        // 加载/错误态
+        if (detail == null) {
+            status.visibility = View.VISIBLE
+            status.text = when {
+                vm.detailError != null -> appErrorText(context, vm.detailError!!) + "\n" + context.getString(R.string.detail_retry)
+                else -> context.getString(R.string.detail_loading)
+            }
+            return
         }
-        metaView.text = meta
-        metaView.visibility = if (meta.isBlank()) View.GONE else View.VISIBLE
+        status.visibility = View.GONE
+
+        titleView.text = detail.title.ifBlank { context.getString(R.string.detail_untitled) }
+        LegacyImage.load(detail.cover, cover)
+        metaView.text = buildString {
+            detail.category?.takeIf { it.isNotBlank() }?.let { append(it) }
+            detail.actors?.takeIf { it.isNotEmpty() }?.let { if (isNotEmpty()) append(" · "); append(it.joinToString(" ")) }
+        }
+        descView.text = detail.description
+        descView.visibility = if (detail.description.isBlank()) View.GONE else View.VISIBLE
 
         val fav = vm.detailIsFavorite.value
         favBtn.text = context.getString(R.string.home_action_favorites) + if (fav) " ✓" else ""
+        styleChip(favBtn, dp(160), dp(44))
 
-        val episodes = detail?.episodes.orEmpty()
+        val episodes = detail.episodes
         val resume = vm.detailResume.value
         val completed = vm.detailCompletedIndexes.value
-        adapter.submit(episodes, completed, resume.vid, resume.episodeIndex, resume.positionMs)
+        val resumeIndex = episodes.indexOfFirst { resume.vid.isNotBlank() && it.vid == resume.vid }
+            .takeIf { it >= 0 } ?: resume.episodeIndex.takeIf { it in episodes.indices } ?: -1
+        val ctaTarget = episodes.getOrNull(resumeIndex) ?: episodes.firstOrNull()
 
-        when {
-            vm.detailLoading && episodes.isEmpty() -> {
-                status.visibility = View.VISIBLE
-                status.text = context.getString(R.string.detail_loading)
-            }
-            vm.detailError != null && episodes.isEmpty() -> {
-                status.visibility = View.VISIBLE
-                status.text = appErrorText(context, vm.detailError!!) + "\n" + context.getString(R.string.detail_retry)
-            }
-            episodes.isEmpty() -> {
-                status.visibility = View.VISIBLE
-                status.text = context.getString(R.string.detail_no_episodes)
-            }
-            else -> status.visibility = View.GONE
+        cta.text = if (resumeIndex >= 0 && resume.positionMs > 0L) {
+            context.getString(R.string.detail_continue_play, fmt(resume.positionMs))
+        } else context.getString(R.string.detail_play)
+        cta.setOnClickListener { ctaTarget?.let { play(it) } }
+        cta.setOnFocusChangeListener { v, has ->
+            v.setBackgroundResource(if (has) R.drawable.legacy_cta_focus else R.drawable.legacy_cta)
         }
-        recycler.post {
-            if (!didInitialFocus && findFocus() == null && recycler.childCount > 0 && episodes.isNotEmpty()) {
-                recycler.getChildAt(0)?.requestFocus()
-                if (findFocus() != null) didInitialFocus = true
-            }
+        cta.visibility = if (episodes.isEmpty()) View.GONE else View.VISIBLE
+        // master：详情首焦点永远是主按钮；历史落点只滚轨道、不抢焦点
+        if (!didFocusCta && cta.visibility == View.VISIBLE) {
+            didFocusCta = true
+            cta.post { cta.requestFocus() }
         }
+
+        sectionTitle.text = context.getString(R.string.detail_episodes_title)
+        sectionCount.text = context.getString(R.string.detail_episode_count, episodes.size)
+
+        val sig = episodes.joinToString("|") { "${it.vid}:${it.index}" } + "#" + completed.hashCode() + "#" + resumeIndex
+        if (sig != lastRailSig) {
+            lastRailSig = sig
+            rebuildRail(episodes, completed, resumeIndex)
+        }
+    }
+
+    private fun rebuildRail(episodes: List<Episode>, completed: Set<Int>, resumeIndex: Int) {
+        railRow.removeAllViews()
+        for ((i, ep) in episodes.withIndex()) {
+            val chip = buildEpisodeChip(ep, completed.contains(ep.index), i == resumeIndex)
+            railRow.addView(chip, LinearLayout.LayoutParams(dp(200), WRAP).apply { marginEnd = dp(14) })
+        }
+    }
+
+    private fun buildEpisodeChip(ep: Episode, completed: Boolean, resume: Boolean): View {
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setBackgroundResource(R.drawable.legacy_card_normal)
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        val coverBox = FrameLayout(context)
+        val epCover = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundResource(R.drawable.legacy_poster_round)
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(MATCH, dp(112))
+        }
+        coverBox.addView(epCover, FrameLayout.LayoutParams(MATCH, dp(112)))
+        if (completed) {
+            coverBox.addView(TextView(context).apply {
+                text = context.getString(R.string.lib_done_badge)
+                setTextColor(0xFF0B0B0F.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setBackgroundColor(0xFFFFC53D.toInt())
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(6); marginEnd = dp(6) })
+        }
+        card.addView(coverBox, LinearLayout.LayoutParams(MATCH, WRAP))
+        card.addView(TextView(context).apply {
+            text = ep.label
+            setTextColor(if (resume) LegacyColors.accent else LegacyColors.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(10), dp(8), dp(10), if (ep.summary.isBlank()) dp(10) else dp(2))
+        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        if (ep.summary.isNotBlank()) {
+            card.addView(TextView(context).apply {
+                text = ep.summary
+                setTextColor(LegacyColors.textDim)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(10), 0, dp(10), dp(10))
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        LegacyImage.load(ep.cover, epCover)
+        card.setOnFocusChangeListener { v, has ->
+            v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal)
+        }
+        val vh = GlobalPos(ep)
+        card.setOnClickListener { play(vh.ep) }
+        return card
+    }
+
+    private class GlobalPos(val ep: Episode)
+
+    private fun styleChip(tv: TextView, w: Int, h: Int) {
+        tv.setTextColor(LegacyColors.text)
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        tv.gravity = Gravity.CENTER
+        tv.isFocusable = true
+        tv.isFocusableInTouchMode = true
+        tv.setBackgroundResource(R.drawable.legacy_icon_normal)
+        tv.layoutParams = LinearLayout.LayoutParams(w, h)
+        tv.setOnFocusChangeListener { v, has ->
+            v.setBackgroundResource(if (has) R.drawable.legacy_icon_focused else R.drawable.legacy_icon_normal)
+            (v as TextView).setTextColor(if (has) LegacyColors.bg else LegacyColors.text)
+        }
+    }
+
+    private fun play(ep: Episode) {
+        vm.push(Dest.Player(dest.cid, ep.vid, dest.title, ep.index))
     }
 
     private fun toggleFavorite() {
         val series = vm.detail ?: return
         vm.toggleFavorite(
-            com.moda.tv.model.LibraryEntry(
+            LibraryEntry(
                 cid = series.cid,
                 vid = series.episodes.firstOrNull()?.vid.orEmpty(),
                 title = series.title,
                 cover = series.cover,
-                episodeIndex = 0,
-                positionMs = 0,
-                durationMs = 0,
+                episodeIndex = 0, positionMs = 0, durationMs = 0,
                 updatedAt = System.currentTimeMillis(),
             ),
         )
-    }
-
-    override fun onDetachedFromWindow() {
-        scope.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    private fun chip(label: String, onClick: (() -> Unit)? = null): TextView = TextView(context).apply {
-        text = label
-        setTextColor(LegacyColors.text)
-        textSize = 15f
-        setPadding(dp(16), dp(10), dp(16), dp(10))
-        isFocusable = true
-        isFocusableInTouchMode = true
-        setBackgroundColor(LegacyColors.surface)
-        setOnFocusChangeListener { v, has -> v.setBackgroundColor(if (has) LegacyColors.surfaceFocused else LegacyColors.surface) }
-        if (onClick != null) setOnClickListener { onClick() }
     }
 
     private fun fmt(ms: Long): String {
@@ -168,56 +289,9 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         return String.format("%02d:%02d", t / 60, t % 60)
     }
 
-    private inner class EpisodeAdapter(private val onClick: (Episode) -> Unit) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
-        private var items: List<Episode> = emptyList()
-        private var completed: Set<Int> = emptySet()
-        private var resumeVid: String = ""
-        private var resumeIndex: Int = -1
-        private var resumePosMs: Long = 0L
-
-        fun submit(list: List<Episode>, done: Set<Int>, rVid: String, rIndex: Int, rPos: Long) {
-            items = list
-            completed = done
-            resumeVid = rVid
-            resumeIndex = rIndex
-            resumePosMs = rPos
-            notifyDataSetChanged()
-        }
-
-        inner class VH(val view: TextView) : RecyclerView.ViewHolder(view)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val tv = TextView(context).apply {
-                setTextColor(LegacyColors.text)
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(14), dp(10), dp(14))
-                isFocusable = true
-                isFocusableInTouchMode = true
-                setBackgroundColor(LegacyColors.surface)
-            }
-            tv.setOnFocusChangeListener { v, has -> v.setBackgroundColor(if (has) LegacyColors.surfaceFocused else LegacyColors.surface) }
-            val vh = VH(tv)
-            tv.setOnClickListener {
-                val pos = vh.adapterPosition
-                if (pos != RecyclerView.NO_POSITION) onClick(items[pos])
-            }
-            return vh
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val ep = items[position]
-            val done = completed.contains(ep.index)
-            val resume = (ep.vid.isNotBlank() && ep.vid == resumeVid) || (resumeVid.isBlank() && ep.index == resumeIndex)
-            holder.view.text = buildString {
-                append(ep.label)
-                if (resume) append(" · ").append(context.getString(R.string.detail_continue_play, fmt(resumePosMs)))
-                if (done) append(" ").append(context.getString(R.string.lib_done_badge))
-            }
-            holder.view.setTextColor(if (resume) LegacyColors.accent else LegacyColors.text)
-        }
-
-        override fun getItemCount(): Int = items.size
+    override fun onDetachedFromWindow() {
+        scope.cancel()
+        super.onDetachedFromWindow()
     }
 
     private companion object {

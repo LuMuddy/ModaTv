@@ -119,7 +119,11 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
                 isFocusableInTouchMode = true
             }
             chip.setOnClickListener { vm.selectHomeTab(tab) }
-            chip.setOnFocusChangeListener { v, has -> paintTab(tab, v as TextView, has) }
+            chip.setOnFocusChangeListener { v, has ->
+                paintTab(tab, v as TextView, has)
+                // master：tab 栏 ←→ 扫过即切（焦点到哪个 tab 就选中哪个，不必再按确认）
+                if (has) vm.selectHomeTab(tab)
+            }
             tabChips[tab] = chip
             row.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
         }
