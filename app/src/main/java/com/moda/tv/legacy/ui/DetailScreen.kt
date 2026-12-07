@@ -38,12 +38,12 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private val column = LinearLayout(context).apply { orientation = VERTICAL }
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        setBackgroundResource(R.drawable.legacy_poster_round)
+        setBackgroundResource(R.drawable.legacy_cover14)
         clipToOutline = true
     }
     private val titleView = TextView(context).apply {
         setTextColor(LegacyColors.text)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 44f)
         typeface = Typeface.DEFAULT_BOLD
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -66,13 +66,13 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private val descView = TextView(context).apply {
         setTextColor(LegacyColors.textDim)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        maxLines = 6
+        maxLines = 3
         ellipsize = android.text.TextUtils.TruncateAt.END
         setPadding(0, dp(12), 0, dp(4))
     }
     private val sectionTitle = TextView(context).apply {
         setTextColor(LegacyColors.text)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         typeface = Typeface.DEFAULT_BOLD
     }
     private val sectionCount = TextView(context).apply {
@@ -152,6 +152,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
 
         titleView.text = detail.title.ifBlank { context.getString(R.string.detail_untitled) }
         LegacyImage.load(detail.cover, cover)
+        metaView.visibility = View.GONE
         metaView.text = buildString {
             detail.category?.takeIf { it.isNotBlank() }?.let { append(it) }
             detail.actors?.takeIf { it.isNotEmpty() }?.let { if (isNotEmpty()) append(" · "); append(it.joinToString(" ")) }
@@ -160,8 +161,9 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         descView.visibility = if (detail.description.isBlank()) View.GONE else View.VISIBLE
 
         val fav = vm.detailIsFavorite.value
-        favBtn.text = context.getString(R.string.home_action_favorites) + if (fav) " ✓" else ""
-        styleChip(favBtn, dp(160), dp(44))
+        favBtn.text = if (fav) "♥" else "♡"
+        styleChip(favBtn, dp(56), dp(56))
+        favBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
 
         val episodes = detail.episodes
         val resume = vm.detailResume.value
@@ -173,6 +175,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         cta.text = if (resumeIndex >= 0 && resume.positionMs > 0L) {
             context.getString(R.string.detail_continue_play, fmt(resume.positionMs))
         } else context.getString(R.string.detail_play)
+        cta.text = "▶ " + cta.text
         cta.setOnClickListener { ctaTarget?.let { play(it) } }
         cta.setOnFocusChangeListener { v, has ->
             v.setBackgroundResource(if (has) R.drawable.legacy_cta_focus else R.drawable.legacy_cta)
@@ -203,61 +206,61 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
             val chip = buildEpisodeChip(ep, completed.contains(ep.index), i == resumeIndex)
             chip.nextFocusUpId = cta.id
             if (i == 0) first = chip
-            railRow.addView(chip, LinearLayout.LayoutParams(dp(200), WRAP).apply { marginEnd = dp(14) })
+            railRow.addView(chip, LinearLayout.LayoutParams(dp(180), WRAP).apply { marginEnd = dp(14) })
         }
         cta.nextFocusDownId = first?.id ?: View.NO_ID
+    }
+
+    private fun isTrailer(ep: Episode): Boolean =
+        listOf("预告片", "预告", "花絮", "彩蛋", "片头", "片尾", "宣传片", "片花").any { ep.label.contains(it) }
+
+    private fun miniBadge(text: String, color: Int): TextView = TextView(context).apply {
+        this.text = text
+        setTextColor(0xFFFFFFFF.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setBackgroundColor(color)
+        setPadding(dp(6), dp(1), dp(6), dp(1))
+        setMarginsCompat(dp(6), 0)
+    }
+
+    private fun TextView.setMarginsCompat(l: Int, r: Int) {
+        layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { setPadding(0, 0, 0, 0); marginStart = l; marginEnd = r }
     }
 
     private fun buildEpisodeChip(ep: Episode, completed: Boolean, resume: Boolean): View {
         val card = LinearLayout(context).apply {
             id = View.generateViewId()
             orientation = VERTICAL
-            setBackgroundResource(R.drawable.legacy_card_normal)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundResource(if (resume) R.drawable.bg_ep_selected else R.drawable.legacy_card_normal)
             isFocusable = true
             isFocusableInTouchMode = true
         }
-        val coverBox = FrameLayout(context)
-        val epCover = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundResource(R.drawable.legacy_poster_round)
-            clipToOutline = true
-            layoutParams = FrameLayout.LayoutParams(MATCH, dp(112))
-        }
-        coverBox.addView(epCover, FrameLayout.LayoutParams(MATCH, dp(112)))
-        if (completed) {
-            coverBox.addView(TextView(context).apply {
-                text = context.getString(R.string.lib_done_badge)
-                setTextColor(0xFF0B0B0F.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setBackgroundColor(0xFFFFC53D.toInt())
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(6); marginEnd = dp(6) })
-        }
-        card.addView(coverBox, LinearLayout.LayoutParams(MATCH, WRAP))
-        card.addView(TextView(context).apply {
+        val labelRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        labelRow.addView(TextView(context).apply {
             text = ep.label
-            setTextColor(if (resume) LegacyColors.accent else LegacyColors.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(if (resume) 0xFFFFFFFF.toInt() else LegacyColors.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(10), dp(8), dp(10), if (ep.summary.isBlank()) dp(10) else dp(2))
-        }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (isTrailer(ep)) labelRow.addView(miniBadge("预告", 0xFF3D5AB8.toInt()))
+        if (completed) labelRow.addView(miniBadge("✓", 0xFF37C26E.toInt()))
+        card.addView(labelRow, LinearLayout.LayoutParams(MATCH, WRAP))
         if (ep.summary.isNotBlank()) {
             card.addView(TextView(context).apply {
                 text = ep.summary
-                setTextColor(LegacyColors.textDim)
+                setTextColor(if (resume) 0xCCFFFFFF.toInt() else LegacyColors.textDim)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(10), 0, dp(10), dp(10))
+                setPadding(0, dp(4), 0, 0)
             }, LinearLayout.LayoutParams(MATCH, WRAP))
         }
-        LegacyImage.load(ep.cover, epCover)
         card.setOnFocusChangeListener { v, has ->
-            v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal)
+            v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else if (resume) R.drawable.bg_ep_selected else R.drawable.legacy_card_normal)
         }
-        val vh = GlobalPos(ep)
-        card.setOnClickListener { play(vh.ep) }
+        card.setOnClickListener { play(ep) }
         return card
     }
 
