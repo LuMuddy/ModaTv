@@ -1,8 +1,13 @@
 package com.moda.tv.legacy.ui
 
+import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceHolder
@@ -11,10 +16,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import com.moda.tv.R
 import com.moda.tv.data.local.DecoderMode
+import com.moda.tv.data.local.PlayerSpeedOptions
+import com.moda.tv.model.Episode
 import com.moda.tv.model.PlayerError
 import com.moda.tv.ui.PlayerUi
 import com.moda.tv.ui.TvViewModel
@@ -22,40 +29,47 @@ import com.moda.tv.ui.player.PlayerEngine
 import com.moda.tv.ui.player.PlayerEngines
 
 /**
- * 播放页（View 版）：SurfaceView + IJK 内核 + 最小 OSD（进度/播放暂停/快进快退）。
+ * 播放页（View 版，按 master 分层交互重做）。
  *
- * 遥控器六键（先定语义再画）：
- * - 确认：播放/暂停
- * - 左/右：-10s / +10s
- * - 上/下：本切片暂不接管（后续 P4 展开 OSD 面板）
- * - 返回：交给 MainActivity 的统一返回链（先 flush 进度再出栈）
- *
- * 关键：整个屏幕是单一焦点源（OSD 控件都不 focusable），按键只在根 View 的 onKeyDown 处理，
- * 避免「两套焦点互相抢键」。
+ * 六键（自绘 OSD 单一焦点索引，不混用原生焦点）：
+ * - OSD 隐藏时：任意方向/确认键 → 先亮出 OSD；
+ * - OSD 显示时：←→ 切换控制槽，确认 = 执行当前槽；槽：播放/暂停、-10s、+10s、清晰度、选集、倍速、返回；
+ * - 选集槽：确认展开面板，面板内 ↑↓ 选集、确认播放、返回关面板；
+ * - 返回分层：面板开着先关面板 → OSD 亮着先收 OSD → 都没有才退出播放页。
+ * OSD 5 秒无操作自动收。
  */
-class PlayerScreen(context: android.content.Context, vm: TvViewModel) : LegacyScreen(context, vm) {
+class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
 
     private var engine: PlayerEngine? = null
     private var startedUrl: String? = null
+    private var lastError: PlayerError? = null
 
     private val surfaceView = SurfaceView(context)
+    private val osd = FrameLayout(context)
+    private val topTitle = TextView(context)
+    private val topQuality = TextView(context)
+    private val timeText = TextView(context)
+    private val progress = Bar(context)
+    private val slotsRow = LinearLayout(context)
+    private val statusText = TextView(context)
 
-    private val titleText = TextView(context).apply {
-        setTextColor(Color.WHITE); textSize = 18f
-        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    private val qualityText = TextView(context).apply { setTextColor(0xFFB8C0D0.toInt()); textSize = 15f }
-    private val progressText = TextView(context).apply { setTextColor(0xFFCFD6E4.toInt()); textSize = 14f; setPadding(0, dp(6), 0, 0) }
-    private val statusText = TextView(context).apply { setTextColor(0xFFFFD166.toInt()); textSize = 15f; setPadding(0, dp(6), 0, 0) }
-    private val progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
+    private val panel = FrameLayout(context)
+    private val panelList = LinearLayout(context)
+    private val panelScroll = ScrollView(context)
+    private var panelOpen = false
+    private var panelIndex = 0
+    private var panelEpisodes: List<Episode> = emptyList()
+
+    private var osdVisible = false
+    private var slotIndex = 0
+    private var speedIndex = 0
 
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
-        override fun run() {
-            tickUi()
-            handler.postDelayed(this, 500)
-        }
+        override fun run() { tickUi(); handler.postDelayed(this, 500) }
     }
+
+    private fun ready(): PlayerUi.Ready? = vm.player as? PlayerUi.Ready
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -65,73 +79,75 @@ class PlayerScreen(context: android.content.Context, vm: TvViewModel) : LegacySc
         val content = FrameLayout(context)
         content.addView(surfaceView, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        val overlay = LinearLayout(context).apply {
-            orientation = VERTICAL
-            setPadding(dp(40), dp(24), dp(40), dp(28))
-            setBackgroundColor(0x66000000)
+        // OSD 容器
+        osd.visibility = View.GONE
+        val osdColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val topBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(40), dp(20), dp(40), 0) }
+        topTitle.setTextColor(Color.WHITE); topTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); topTitle.typeface = Typeface.DEFAULT_BOLD
+        topQuality.setTextColor(0xFFCFD6E4.toInt()); topQuality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        topBar.addView(topTitle, LinearLayout.LayoutParams(0, WRAP, 1f))
+        topBar.addView(topQuality)
+        osdColumn.addView(topBar, LinearLayout.LayoutParams(MATCH, WRAP))
+        osdColumn.addView(View(context), LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val bottom = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(40), dp(10), dp(40), dp(20))
+            setBackgroundColor(0xD9101117.toInt())
         }
-        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(titleText, LinearLayout.LayoutParams(0, WRAP, 1f))
-        top.addView(qualityText)
-        overlay.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
-        overlay.addView(View(context), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        overlay.addView(progressBar, LinearLayout.LayoutParams(MATCH, WRAP))
-        overlay.addView(progressText, LinearLayout.LayoutParams(MATCH, WRAP))
-        overlay.addView(statusText, LinearLayout.LayoutParams(MATCH, WRAP))
+        bottom.addView(progress, LinearLayout.LayoutParams(MATCH, dp(6)))
+        timeText.setTextColor(0xFFCFD6E4.toInt()); timeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); timeText.setPadding(0, dp(6), 0, dp(8))
+        bottom.addView(timeText, LinearLayout.LayoutParams(MATCH, WRAP))
+        slotsRow.orientation = LinearLayout.HORIZONTAL
+        bottom.addView(slotsRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        statusText.setTextColor(0xFFFFD166.toInt()); statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); statusText.setPadding(0, dp(6), 0, 0)
+        bottom.addView(statusText, LinearLayout.LayoutParams(MATCH, WRAP))
+        osdColumn.addView(bottom, LinearLayout.LayoutParams(MATCH, WRAP))
+        osd.addView(osdColumn, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(osd, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        content.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        // 选集面板
+        panel.visibility = View.GONE
+        panel.setBackgroundColor(0xE60B0B0F.toInt())
+        panel.addView(panelScroll, FrameLayout.LayoutParams(dp(520), MATCH, Gravity.CENTER))
+        panelScroll.addView(panelList, ViewGroup.LayoutParams(MATCH, WRAP))
+        content.addView(panel, FrameLayout.LayoutParams(MATCH, MATCH))
+
         addView(content, LinearLayout.LayoutParams(MATCH, MATCH))
 
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {
-                engine?.attachSurface(holder)
-                startEngineIfPossible()
-            }
+            override fun surfaceCreated(holder: SurfaceHolder) { engine?.attachSurface(holder); startIfPossible() }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
             override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
         })
-
         handler.post(tick)
     }
 
     override fun refresh() {
         when (val st = vm.player) {
-            is PlayerUi.Loading -> {
-                statusText.text = context.getString(R.string.core_player_preparing)
-            }
-            is PlayerUi.Error -> {
-                statusText.text = appErrorText(context, st.error)
-            }
+            is PlayerUi.Loading -> statusText.text = context.getString(R.string.core_player_preparing)
+            is PlayerUi.Error -> { statusText.text = appErrorText(context, st.error); showOsd() }
             is PlayerUi.Ready -> {
-                titleText.text = buildString {
-                    append(st.title)
-                    if (st.episodeLabel.isNotBlank()) append("  ").append(st.episodeLabel)
-                }
-                qualityText.text = st.selectedTier?.let { tierText(context, it) }.orEmpty()
-                // 换链（换档位/续播）要重建引擎：IJK 同一实例重设 dataSource 不可靠
-                if (startedUrl != null && startedUrl != st.url) {
-                    engine?.release(); engine = null; startedUrl = null
-                }
+                if (startedUrl != null && startedUrl != st.url) { engine?.release(); engine = null; startedUrl = null }
                 if (engine == null) createEngine()
-                startEngineIfPossible()
+                startIfPossible()
+                topTitle.text = buildString { append(st.title); if (st.episodeLabel.isNotBlank()) append("  ").append(st.episodeLabel) }
+                topQuality.text = st.selectedTier?.let { tierText(context, it) }.orEmpty()
+                buildSlots()
             }
         }
     }
 
     private fun createEngine() {
-        val settings = vm.playerSettings.value
-        engine = PlayerEngines.create(context, "ijk", settings.decoderMode == DecoderMode.Hardware).also {
-            it.listener = listener
-        }
+        engine = PlayerEngines.create(context, "ijk", vm.playerSettings.value.decoderMode == DecoderMode.Hardware).also { it.listener = listener }
     }
 
-    private fun startEngineIfPossible() {
-        val st = vm.player as? PlayerUi.Ready ?: return
+    private fun startIfPossible() {
+        val st = ready() ?: return
         val e = engine ?: return
         if (startedUrl == st.url) return
         if (surfaceView.holder.surface == null || !surfaceView.holder.surface.isValid) return
         e.attachSurface(surfaceView.holder)
-        e.start(st.url, !st.hlsUrl.isNullOrBlank(), st.startPositionMs, vm.playerSettings.value.speed)
+        e.start(st.url, !st.hlsUrl.isNullOrBlank(), st.startPositionMs, currentSpeed())
         startedUrl = st.url
         statusText.text = ""
         requestFocus()
@@ -139,14 +155,13 @@ class PlayerScreen(context: android.content.Context, vm: TvViewModel) : LegacySc
 
     private val listener = object : PlayerEngine.Listener {
         override fun onPlayingChanged(playing: Boolean) = Unit
-        override fun onBufferingChanged(buffering: Boolean) {
-            statusText.text = if (buffering) context.getString(R.string.core_loading) else ""
-        }
-        override fun onEnded() {
-            vm.onEnded()
-        }
+        override fun onBufferingChanged(buffering: Boolean) { statusText.text = if (buffering) context.getString(R.string.core_loading) else "" }
+        override fun onEnded() { vm.onEnded() }
         override fun onError(error: PlayerError) {
+            lastError = error
+            if (error is PlayerError.Source && vm.refreshPlayLink()) { statusText.text = context.getString(R.string.player_retrying); return }
             statusText.text = playerErrorText(context, error)
+            showOsd()
         }
         override fun onVideoSizeChanged(width: Int, height: Int) = Unit
     }
@@ -154,50 +169,145 @@ class PlayerScreen(context: android.content.Context, vm: TvViewModel) : LegacySc
     private fun tickUi() {
         val e = engine ?: return
         if (startedUrl == null) return
-        val pos = e.positionMs
-        val dur = e.durationMs
-        if (dur > 0L) {
-            progressBar.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
-            progressText.text = fmt(pos) + " / " + fmt(dur)
-        }
-        // 进度回传 ViewModel：落历史、判完成线都靠它（节流/完成判定在 VM 内）
+        val pos = e.positionMs; val dur = e.durationMs
+        if (dur > 0L) { progress.set(pos.toFloat() / dur, e.bufferedMs.toFloat() / dur); timeText.text = fmt(pos) + " / " + fmt(dur) }
         vm.onProgress(pos, dur)
+        if (osdVisible) { if (panelOpen) Unit }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE -> {
-            togglePlay(); true
+    private fun currentSpeed(): Float = PlayerSpeedOptions[speedIndex.coerceIn(0, PlayerSpeedOptions.lastIndex)].value
+
+    private fun buildSlots() {
+        slotsRow.removeAllViews()
+        val st = ready()
+        val q = st?.selectedTier?.let { tierText(context, it) } ?: context.getString(R.string.player_quality)
+        val labels = listOf(
+            if (engine?.isPlaying == true) "⏸" else "▶",
+            "-10s", "+10s",
+            context.getString(R.string.player_quality) + " " + q,
+            context.getString(R.string.player_episodes),
+            context.getString(R.string.player_speed) + " " + PlayerSpeedOptions[speedIndex.coerceIn(0, PlayerSpeedOptions.lastIndex)].label,
+            context.getString(R.string.search_back),
+        )
+        for ((i, label) in labels.withIndex()) {
+            val tv = TextView(context).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                if (i == slotIndex) { setTextColor(LegacyColors.bg); setBackgroundResource(R.drawable.legacy_tab_focused) }
+                else { setTextColor(LegacyColors.text); setBackgroundColor(0x33FFFFFF) }
+            }
+            slotsRow.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
         }
-        KeyEvent.KEYCODE_DPAD_LEFT -> { seek(-10_000L); true }
-        KeyEvent.KEYCODE_DPAD_RIGHT -> { seek(10_000L); true }
-        else -> super.onKeyDown(keyCode, event)
     }
 
-    private fun togglePlay() {
-        val e = engine ?: return
-        if (e.isPlaying) e.pause() else e.play()
+    private fun showOsd() { osdVisible = true; osd.visibility = View.VISIBLE; buildSlots(); scheduleHide() }
+    private fun hideOsd() { osdVisible = false; osd.visibility = View.GONE }
+    private val hideRunnable = Runnable { if (!panelOpen) hideOsd() }
+    private fun scheduleHide() { handler.removeCallbacks(hideRunnable); handler.postDelayed(hideRunnable, 5000) }
+
+    private fun moveSlot(delta: Int) {
+        slotIndex = (slotIndex + delta).coerceIn(0, 6); buildSlots(); scheduleHide()
     }
 
-    private fun seek(deltaMs: Long) {
-        val e = engine ?: return
-        e.seekTo((e.positionMs + deltaMs).coerceAtLeast(0L))
+    private fun activateSlot() {
+        scheduleHide()
+        when (slotIndex) {
+            0 -> togglePlay()
+            1 -> seek(-10_000L)
+            2 -> seek(10_000L)
+            3 -> cycleTier()
+            4 -> openEpisodePanel()
+            5 -> cycleSpeed()
+            6 -> { vm.flushHistory(); vm.pop() }
+        }
     }
 
-    private fun fmt(ms: Long): String {
-        val total = (ms / 1000L).toInt()
-        return String.format("%02d:%02d", total / 60, total % 60)
+    private fun togglePlay() { val e = engine ?: return; if (e.isPlaying) e.pause() else e.play(); buildSlots() }
+    private fun seek(d: Long) { val e = engine ?: return; e.seekTo((e.positionMs + d).coerceAtLeast(0L)) }
+
+    private fun cycleTier() {
+        val st = ready() ?: return
+        if (st.tiers.size <= 1) return
+        val idx = st.tiers.indexOfFirst { it.fno == st.selectedTier?.fno }.let { if (it < 0) 0 else it }
+        val next = st.tiers[(idx + 1) % st.tiers.size]
+        vm.onTierChangeFromPlayer(next)
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        requestFocus()
+    private fun cycleSpeed() { speedIndex = (speedIndex + 1) % PlayerSpeedOptions.size; engine?.setSpeed(currentSpeed()); buildSlots() }
+
+    private fun openEpisodePanel() {
+        val st = ready() ?: return
+        panelEpisodes = st.episodes
+        if (panelEpisodes.isEmpty()) return
+        panelIndex = st.episodeIndex.coerceIn(0, panelEpisodes.lastIndex)
+        panelOpen = true; panel.visibility = View.VISIBLE; osd.visibility = View.GONE
+        rebuildPanel()
     }
+
+    private fun rebuildPanel() {
+        panelList.removeAllViews()
+        for ((i, ep) in panelEpisodes.withIndex()) {
+            panelList.addView(TextView(context).apply {
+                text = ep.label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+                if (i == panelIndex) { setTextColor(LegacyColors.bg); setBackgroundResource(R.drawable.legacy_tab_focused) }
+                else { setTextColor(LegacyColors.text); setBackgroundColor(0) }
+            }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        panelScroll.post { panelScroll.scrollTo(0, (panelIndex * dp(50)).coerceAtLeast(0)) }
+    }
+
+    private fun closePanel() { panelOpen = false; panel.visibility = View.GONE; showOsd() }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (panelOpen) {
+            return when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> { panelIndex = (panelIndex - 1).coerceAtLeast(0); rebuildPanel(); true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { panelIndex = (panelIndex + 1).coerceAtMost(panelEpisodes.lastIndex); rebuildPanel(); true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    val st = ready(); val ep = panelEpisodes.getOrNull(panelIndex)
+                    if (st != null && ep != null) { closePanel(); vm.selectEpisodeFromPlayer(st.cid, ep) }; true
+                }
+                KeyEvent.KEYCODE_BACK -> { closePanel(); true }
+                else -> true
+            }
+        }
+        return when (keyCode) {
+            KeyEvent.KEYCODE_BACK -> {
+                if (osdVisible) { hideOsd(); true } else false   // 否则交回 Activity 出栈
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> { if (!osdVisible) { showOsd() } else moveSlot(-1); true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!osdVisible) { showOsd() } else moveSlot(1); true }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { if (!osdVisible) showOsd(); true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (!osdVisible) showOsd() else activateSlot(); true }
+            else -> super.onKeyDown(keyCode, event)
+        }
+    }
+
+    private fun fmt(ms: Long): String { val t = (ms / 1000L).toInt(); return String.format("%02d:%02d", t / 60, t % 60) }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); requestFocus() }
 
     override fun onDetachedFromWindow() {
-        handler.removeCallbacks(tick)
-        engine?.release()
-        engine = null
+        handler.removeCallbacks(tick); handler.removeCallbacks(hideRunnable)
+        engine?.release(); engine = null
         super.onDetachedFromWindow()
+    }
+
+    private class Bar(context: Context) : View(context) {
+        private var played = 0f
+        private var buffered = 0f
+        private val track = Paint().apply { color = 0x33FFFFFF }
+        private val buf = Paint().apply { color = 0x66FFFFFF }
+        private val fill = Paint().apply { color = LegacyColors.accent }
+        fun set(p: Float, b: Float) { played = p.coerceIn(0f, 1f); buffered = b.coerceIn(0f, 1f); invalidate() }
+        override fun onDraw(c: Canvas) {
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), track)
+            c.drawRect(0f, 0f, width * buffered, height.toFloat(), buf)
+            c.drawRect(0f, 0f, width * played, height.toFloat(), fill)
+        }
     }
 
     private companion object {

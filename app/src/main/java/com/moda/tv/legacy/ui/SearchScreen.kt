@@ -1,19 +1,28 @@
 package com.moda.tv.legacy.ui
 
 import android.content.Context
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
-import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.data.ApiException
 import com.moda.tv.data.Repo
+import com.moda.tv.data.local.SearchHistoryStore
+import com.moda.tv.data.local.SearchHistoryStoreImpl
+import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
@@ -24,149 +33,205 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 搜索页（View 版）：输入框 + 热词 + 结果网格。
- * 取数走 Repo 既有方法（屏幕层只调 Repo 门面，不碰 Api/OkHttp）；失败翻译走 appErrorText。
+ * 搜索（View 版，按 master）：标题 + 输入框(系统输入法) + 未输入时热词/历史 + 4 列结果网格。
+ * 遥控：首焦点输入框；确认=搜索；搜索后焦点落结果首卡；上下左右受控。
  */
 class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val historyStore: SearchHistoryStore = SearchHistoryStoreImpl.create(context)
+
     private val input = EditText(context).apply {
-        hint = context.getString(R.string.search_hint_input)
-        setSingleLine()
+        id = View.generateViewId()
+        setTextColor(LegacyColors.text)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setHintTextColor(LegacyColors.textDim)
+        setBackgroundResource(R.drawable.legacy_icon_normal)
+        setPadding(dp(18), dp(10), dp(18), dp(10))
+        isSingleLine = true
+        imeOptions = EditorInfo.IME_ACTION_SEARCH
     }
+    private val hotScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
     private val hotRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val histTitleRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(48), dp(10), dp(48), 0) }
+    private val histScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
+    private val histRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val status = TextView(context).apply {
-        setTextColor(LegacyColors.textDim); textSize = 16f; gravity = Gravity.CENTER
-        setPadding(dp(24), dp(16), dp(24), dp(16))
+        setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); gravity = Gravity.CENTER
+        setPadding(dp(24), dp(20), dp(24), dp(20))
     }
-    private val adapter = ResultAdapter { item -> vm.push(Dest.Detail(item.cid, item.title)) }
-    private val recycler = RecyclerView(context).apply {
-        isVerticalScrollBarEnabled = false
-        isHorizontalScrollBarEnabled = false
-        overScrollMode = OVER_SCROLL_NEVER
+    private val adapter = ResultAdapter { vm.push(Dest.Detail(it.cid, it.title)) }
+    private val recycler = TrapRecyclerView(context).apply {
         layoutManager = GridLayoutManager(context, 4)
         adapter = this@SearchScreen.adapter
-        setPadding(0, dp(8), 0, dp(24)); clipToPadding = false
+        isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER
+        clipToPadding = false
+        setPadding(dp(48), dp(8), dp(48), dp(24))
+        addItemDecoration(Gap(dp(16)))
     }
+    private val content = FrameLayout(context)
+    private lateinit var idleView: LinearLayout
 
     init {
         setBackgroundColor(LegacyColors.bg)
-        val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, dp(8)) }
-        bar.addView(action(context.getString(R.string.search_back)) { vm.pop() })
-        bar.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
-        bar.addView(action(context.getString(R.string.search_submit)) { submit() })
-        addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        val hotTitle = TextView(context).apply {
-            text = context.getString(R.string.search_hotword_title); setTextColor(LegacyColors.textDim); textSize = 14f
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        addView(hotTitle, LinearLayout.LayoutParams(MATCH, WRAP))
-        val hotScroll = android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER
-            addView(hotRow)
-        }
-        addView(hotScroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(48), dp(18), dp(48), dp(8)) }
+        header.addView(TextView(context).apply {
+            text = context.getString(R.string.search_title); setTextColor(LegacyColors.text)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f); typeface = Typeface.DEFAULT_BOLD; setPadding(0, 0, dp(20), 0)
+        })
+        header.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f))
+        header.addView(actionChip(context.getString(R.string.search_clear_history)) { input.setText(""); showIdle() })
+        header.addView(actionChip(context.getString(R.string.search_submit)) { submit() })
+        addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
+
         addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
-        addView(recycler, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        status.text = context.getString(R.string.search_idle_hint)
+        // 未输入态：热词 + 历史
+        val idle = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val hotTitle = TextView(context).apply {
+            text = context.getString(R.string.search_hotword_title); setTextColor(LegacyColors.textDim)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setPadding(dp(48), dp(6), dp(48), dp(6))
+        }
+        idle.addView(hotTitle, LinearLayout.LayoutParams(MATCH, WRAP))
+        hotScroll.addView(hotRow, ViewGroup.LayoutParams(WRAP, WRAP))
+        idle.addView(hotScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { setPadding(dp(48), 0, dp(48), 0) })
+        val clearHist = actionChip(context.getString(R.string.search_clear_history)) { scope.launch { historyStore.clear() } }
+        histTitleRow.addView(TextView(context).apply {
+            text = context.getString(R.string.search_history_title); setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        histTitleRow.addView(clearHist)
+        idle.addView(histTitleRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        histScroll.addView(histRow, ViewGroup.LayoutParams(WRAP, WRAP))
+        idle.addView(histScroll, LinearLayout.LayoutParams(MATCH, WRAP).apply { setPadding(dp(48), 0, dp(48), 0) })
+        content.addView(idle, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(recycler, FrameLayout.LayoutParams(MATCH, MATCH))
+        recycler.visibility = View.GONE
+        this.idleView = idle
+        recycler.upFromTopProvider = { input }
+
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) { submit(); true } else false
+        }
+        input.setOnKeyListener { _, keyCode, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN && (keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER)) { submit(); true } else false
+        }
+
         loadHotWords()
+        scope.launch { historyStore.entries.collect { renderHistory(it) } }
+        status.text = context.getString(R.string.search_idle_hint)
+        input.post { input.requestFocus(); showIme() }
     }
 
-    override fun refresh() = Unit
+    private fun showIme() {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+    }
 
     private fun loadHotWords() {
         scope.launch {
             val words = runCatching { Repo.hotWords() }.getOrDefault(emptyList())
             hotRow.removeAllViews()
-            for (w in words.take(12)) {
-                hotRow.addView(chip(w) {
-                    input.setText(w)
-                    submit()
-                })
-            }
+            for (w in words.take(16)) hotRow.addView(chip(w) { input.setText(w); submit() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
+            if (words.isNotEmpty()) input.hint = words.first()
         }
     }
+
+    private fun renderHistory(list: List<String>) {
+        histRow.removeAllViews()
+        for (w in list.take(16)) histRow.addView(chip(w) { input.setText(w); submit() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
+        histScroll.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun showIdle() { adapter.submit(emptyList()); recycler.visibility = View.GONE; idleView.visibility = View.VISIBLE; status.text = context.getString(R.string.search_idle_hint) }
 
     private fun submit() {
         val q = input.text.toString().trim()
-        if (q.isEmpty()) return
-        status.text = context.getString(R.string.search_loading, q)
+        val query = if (q.isEmpty()) input.hint?.toString()?.trim().orEmpty() else q
+        if (query.isEmpty()) return
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(input.windowToken, 0)
+        status.text = context.getString(R.string.search_loading, query)
+        idleView.visibility = View.GONE
+        recycler.visibility = View.VISIBLE
         scope.launch {
             try {
-                val list = Repo.search(q)
+                val list = Repo.search(query)
                 adapter.submit(list)
-                status.text = if (list.isEmpty()) context.getString(R.string.search_no_result, q)
-                else context.getString(R.string.search_result_count, list.size)
+                status.text = if (list.isEmpty()) context.getString(R.string.search_no_result, query) else context.getString(R.string.search_result_count, list.size)
+                scope.launch { historyStore.add(query) }
+                recycler.post { if (list.isNotEmpty()) recycler.getChildAt(0)?.requestFocus() }
             } catch (e: ApiException) {
                 status.text = appErrorText(context, e.error)
+                recycler.visibility = View.GONE
             } catch (e: Exception) {
                 status.text = context.getString(R.string.err_network)
+                recycler.visibility = View.GONE
             }
         }
     }
 
-    override fun onDetachedFromWindow() {
-        scope.cancel()
-        super.onDetachedFromWindow()
-    }
+    override fun refresh() = Unit
 
-    private fun action(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+    override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
+
+    private fun chip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
-        setTextColor(LegacyColors.text); textSize = 15f
+        setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setPadding(dp(16), dp(10), dp(16), dp(10))
+        setBackgroundResource(R.drawable.legacy_icon_normal)
         isFocusable = true; isFocusableInTouchMode = true
-        setBackgroundColor(LegacyColors.surface)
-        setOnFocusChangeListener { v, has -> v.setBackgroundColor(if (has) LegacyColors.surfaceFocused else LegacyColors.surface) }
         setOnClickListener { onClick() }
+        setOnFocusChangeListener { v, has ->
+            v.setBackgroundResource(if (has) R.drawable.legacy_icon_focused else R.drawable.legacy_icon_normal)
+            (v as TextView).setTextColor(if (has) LegacyColors.bg else LegacyColors.text)
+        }
     }
 
-    private fun chip(label: String, onClick: () -> Unit): TextView = action(label, onClick).apply {
-        setPadding(dp(12), dp(8), dp(12), dp(8)); textSize = 14f
-        layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) }
+    private fun actionChip(label: String, onClick: () -> Unit): TextView = chip(label, onClick).apply {
+        layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(10) }
+    }
+
+    private class Poster(context: Context) : ImageView(context) {
+        init { scaleType = ImageView.ScaleType.CENTER_CROP }
+        override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
     }
 
     private inner class ResultAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<ResultAdapter.VH>() {
         private var items: List<VideoItem> = emptyList()
-
-        fun submit(data: List<VideoItem>) {
-            items = data
-            notifyDataSetChanged()
-        }
-
-        inner class VH(val card: LinearLayout, val image: ImageView, val title: TextView) : RecyclerView.ViewHolder(card)
-
+        fun submit(d: List<VideoItem>) { if (d == items) return; items = d; notifyDataSetChanged() }
+        inner class VH(val card: LinearLayout, val poster: ImageView, val title: TextView) : RecyclerView.ViewHolder(card)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                isFocusable = true; isFocusableInTouchMode = true
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                setBackgroundColor(LegacyColors.surface)
+                orientation = LinearLayout.VERTICAL; isFocusable = true; isFocusableInTouchMode = true
+                setBackgroundResource(R.drawable.legacy_card_normal); clipToOutline = true
             }
-            val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            card.addView(image, LinearLayout.LayoutParams(MATCH, dp(104)))
+            val poster = Poster(context)
+            val cover = FrameLayout(context)
+            cover.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
+            card.addView(cover, LinearLayout.LayoutParams(MATCH, WRAP))
             val title = TextView(context).apply {
-                setTextColor(LegacyColors.text); textSize = 13f; maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(6), dp(6), dp(6), dp(4))
+                setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             card.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-            card.setOnFocusChangeListener { v, has -> v.setBackgroundColor(if (has) LegacyColors.surfaceFocused else LegacyColors.surface) }
-            val vh = VH(card, image, title)
-            card.setOnClickListener {
-                val pos = vh.adapterPosition
-                if (pos != RecyclerView.NO_POSITION) onClick(items[pos])
-            }
+            card.setOnFocusChangeListener { v, has -> v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal) }
+            val vh = VH(card, poster, title)
+            card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onClick(items[p]) }
             return vh
         }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val item = items[position]
-            holder.title.text = item.title
-            LegacyImage.load(item.thumbCover, holder.image)
-        }
-
+        override fun onBindViewHolder(holder: VH, position: Int) { val it2 = items[position]; holder.title.text = it2.title; LegacyImage.load(it2.thumbCover, holder.poster) }
         override fun getItemCount(): Int = items.size
+    }
+
+    private class Gap(private val gap: Int) : RecyclerView.ItemDecoration() {
+        override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+            val pos = parent.getChildAdapterPosition(view); if (pos == RecyclerView.NO_POSITION) return
+            val col = pos % 4
+            outRect.left = if (col == 0) 0 else gap / 2
+            outRect.right = if (col == 3) 0 else gap / 2
+            outRect.bottom = gap
+        }
     }
 
     private companion object {
