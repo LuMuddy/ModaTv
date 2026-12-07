@@ -99,11 +99,11 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         val info = LinearLayout(context).apply { orientation = VERTICAL }
         val titleRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         titleRow.addView(titleView, LinearLayout.LayoutParams(0, WRAP, 1f))
-        titleRow.addView(favBtn)
         info.addView(titleRow, LinearLayout.LayoutParams(MATCH, WRAP))
         info.addView(metaView, LinearLayout.LayoutParams(MATCH, WRAP))
         info.addView(cta, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
         info.addView(descView, LinearLayout.LayoutParams(MATCH, WRAP))
+        info.addView(favBtn, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
         header.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f))
         column.addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
 
@@ -206,7 +206,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
             val chip = buildEpisodeChip(ep, completed.contains(ep.index), i == resumeIndex)
             chip.nextFocusUpId = cta.id
             if (i == 0) first = chip
-            railRow.addView(chip, LinearLayout.LayoutParams(dp(180), WRAP).apply { marginEnd = dp(14) })
+            railRow.addView(chip, LinearLayout.LayoutParams(if (ep.summary.isNotBlank()) dp(190) else WRAP, WRAP).apply { marginEnd = dp(14) })
         }
         cta.nextFocusDownId = first?.id ?: View.NO_ID
     }
@@ -238,12 +238,13 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         }
         val labelRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         labelRow.addView(TextView(context).apply {
-            text = ep.label
+            text = context.getString(R.string.lib_episode_no, ep.index + 1)
             setTextColor(if (resume) 0xFFFFFFFF.toInt() else LegacyColors.text)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (ep.isVip) labelRow.addView(miniBadge("VIP", 0xFFE0A32E.toInt()))
         if (isTrailer(ep)) labelRow.addView(miniBadge("预告", 0xFF3D5AB8.toInt()))
         if (completed) labelRow.addView(miniBadge("✓", 0xFF37C26E.toInt()))
         card.addView(labelRow, LinearLayout.LayoutParams(MATCH, WRAP))
