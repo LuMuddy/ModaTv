@@ -150,6 +150,9 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         }
         return HorizontalScrollView(context).apply {
             isFillViewport = false
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
             addView(tabsRow, ViewGroup.LayoutParams(WRAP, WRAP))
         }
     }

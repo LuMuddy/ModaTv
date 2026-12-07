@@ -34,7 +34,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private var lastRailSig = ""
     private var didFocusCta = false
 
-    private val scroll = ScrollView(context)
+    private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
     private val column = LinearLayout(context).apply { orientation = VERTICAL }
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -116,6 +116,9 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         column.addView(secRow, LinearLayout.LayoutParams(MATCH, WRAP))
         val railScroll = HorizontalScrollView(context).apply {
             isFillViewport = false
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
             setPadding(dp(48), 0, dp(48), dp(24))
             clipToPadding = false
             addView(railRow, ViewGroup.LayoutParams(WRAP, WRAP))

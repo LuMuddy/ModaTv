@@ -29,6 +29,14 @@ class TrapRecyclerView(context: Context) : RecyclerView(context) {
 
     var upFromTopProvider: (() -> View?)? = null
 
+    init {
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        isVerticalFadingEdgeEnabled = false
+        isHorizontalFadingEdgeEnabled = false
+    }
+
     override fun focusSearch(focused: View?, direction: Int): View? {
         val res = super.focusSearch(focused, direction)
         val inside = res != null && (res === this || res.isWithin(this))

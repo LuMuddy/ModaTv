@@ -41,6 +41,9 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     }
     private val adapter = ResultAdapter { item -> vm.push(Dest.Detail(item.cid, item.title)) }
     private val recycler = RecyclerView(context).apply {
+        isVerticalScrollBarEnabled = false
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
         layoutManager = GridLayoutManager(context, 4)
         adapter = this@SearchScreen.adapter
         setPadding(0, dp(8), 0, dp(24)); clipToPadding = false
@@ -59,7 +62,10 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             setPadding(0, dp(4), 0, dp(4))
         }
         addView(hotTitle, LinearLayout.LayoutParams(MATCH, WRAP))
-        val hotScroll = android.widget.HorizontalScrollView(context).apply { addView(hotRow) }
+        val hotScroll = android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER
+            addView(hotRow)
+        }
         addView(hotScroll, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
         addView(recycler, LinearLayout.LayoutParams(MATCH, 0, 1f))
