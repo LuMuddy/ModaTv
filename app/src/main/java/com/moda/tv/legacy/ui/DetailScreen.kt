@@ -79,7 +79,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
         setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         setPadding(dp(12), 0, 0, 0)
     }
-    private val railRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+    private val railRow = TrapRow(context)
     private val status = TextView(context).apply {
         setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         gravity = Gravity.CENTER; setPadding(dp(24), dp(24), dp(24), dp(24))
@@ -87,6 +87,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
 
     init {
         setBackgroundColor(LegacyColors.bg)
+        cta.id = View.generateViewId()
 
         // 页头：左海报 + 右信息
         val header = LinearLayout(context).apply {
@@ -192,14 +193,21 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
 
     private fun rebuildRail(episodes: List<Episode>, completed: Set<Int>, resumeIndex: Int) {
         railRow.removeAllViews()
+        railRow.upProvider = { cta }
+        railRow.downProvider = { null }
+        var first: View? = null
         for ((i, ep) in episodes.withIndex()) {
             val chip = buildEpisodeChip(ep, completed.contains(ep.index), i == resumeIndex)
+            chip.nextFocusUpId = cta.id
+            if (i == 0) first = chip
             railRow.addView(chip, LinearLayout.LayoutParams(dp(200), WRAP).apply { marginEnd = dp(14) })
         }
+        cta.nextFocusDownId = first?.id ?: View.NO_ID
     }
 
     private fun buildEpisodeChip(ep: Episode, completed: Boolean, resume: Boolean): View {
         val card = LinearLayout(context).apply {
+            id = View.generateViewId()
             orientation = VERTICAL
             setBackgroundResource(R.drawable.legacy_card_normal)
             isFocusable = true

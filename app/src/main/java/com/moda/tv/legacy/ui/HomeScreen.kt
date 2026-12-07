@@ -15,24 +15,27 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
+import com.moda.tv.legacy.ui.components.LegacyImage
 import com.moda.tv.model.HomeTab
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
-import com.moda.tv.legacy.ui.components.LegacyImage
 
 /**
- * 首页（View 版，按 master HomeScreen 高保真重做）。
+ * 首页（View 版，按 master HomeScreen 高保真 + 六键交互对齐）。
  *
- * 对齐 master 的：顶部品牌+图标工具栏、19sp 分类 tab（选中蓝底+下划线）、5 列 3:4 海报墙、
- * 配色 ModaColors（Accent #2A5FD6 / Focus 白 / SurfaceHigh 聚焦）、48dp 边距、18sp 标题。
+ * 六键语义（与 master 一致）：
+ * - 工具栏图标 ←→ 移动；↓ → 当前选中 tab。
+ * - tab 栏 ←→「扫过即切」；↑ → 工具栏；↓ → 网格首卡。
+ * - 网格：首焦点第一张卡；←→/↓ 在网格内，不逃逸；首行 ↑ → 当前选中 tab。
  */
 class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
 
     private var didInitialFocus = false
     private val tabChips = LinkedHashMap<HomeTab, TextView>()
+    private val iconViews = ArrayList<ImageView>()
     private val adapter = CardAdapter { item -> vm.push(Dest.Detail(item.cid, item.title)) }
-    private val recycler = RecyclerView(context).apply {
+    private val recycler = TrapRecyclerView(context).apply {
         layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter = this@HomeScreen.adapter
         clipToPadding = false
@@ -46,6 +49,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         setPadding(dp(24), dp(24), dp(24), dp(24))
     }
     private val statusFrame = FrameLayout(context)
+    private lateinit var tabsRow: TrapRow
 
     init {
         orientation = VERTICAL
@@ -59,9 +63,22 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         addView(statusFrame, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         status.setOnClickListener { if (vm.homeError != null) vm.refreshAllHome("错误重试") }
+
+        wireFocus()
     }
 
-    // ---- 顶部工具栏：品牌 + 图标动作（对齐 master：40dp 图标、白色聚焦底）----
+    private fun selectedTabView(): TextView? =
+        tabChips[vm.homeTab] ?: tabChips[HomeTab.entries.first()]
+
+    /** 显式焦点路由，杜绝几何搜索乱跳。 */
+    private fun wireFocus() {
+        val firstIcon = iconViews.firstOrNull()
+        tabsRow.upProvider = { firstIcon }
+        tabsRow.downProvider = { recycler.getChildAt(0) }
+        recycler.upFromTopProvider = { selectedTabView() }
+        for (iv in iconViews) iv.nextFocusDownId = selectedTabView()?.id ?: View.NO_ID
+    }
+
     private fun buildToolbar(): View {
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -86,6 +103,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     private fun iconButton(iconRes: Int, onClick: () -> Unit): ImageView {
         val size = dp(40)
         val iv = ImageView(context).apply {
+            id = View.generateViewId()
             setImageResource(iconRes)
             setColorFilter(LegacyColors.text)
             setBackgroundResource(R.drawable.legacy_icon_normal)
@@ -100,17 +118,15 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             (v as ImageView).setColorFilter(if (has) LegacyColors.bg else LegacyColors.text)
         }
         iv.setOnClickListener { onClick() }
+        iconViews.add(iv)
         return iv
     }
 
-    // ---- 分类 tab：19sp，选中蓝底 + 3dp 下划线，聚焦白底 ----
     private fun buildTabRail(): View {
-        val row = LinearLayout(context).apply {
-            orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(40), dp(6), dp(40), dp(6))
-        }
+        tabsRow = TrapRow(context).apply { setPadding(dp(40), dp(6), dp(40), dp(6)); gravity = Gravity.CENTER_VERTICAL }
         for (tab in HomeTab.entries) {
             val chip = TextView(context).apply {
+                id = View.generateViewId()
                 text = context.getString(tab.titleRes)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
                 setTextColor(LegacyColors.textDim)
@@ -121,15 +137,14 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             chip.setOnClickListener { vm.selectHomeTab(tab) }
             chip.setOnFocusChangeListener { v, has ->
                 paintTab(tab, v as TextView, has)
-                // master：tab 栏 ←→ 扫过即切（焦点到哪个 tab 就选中哪个，不必再按确认）
-                if (has) vm.selectHomeTab(tab)
+                if (has) vm.selectHomeTab(tab)   // master：scan-to-switch
             }
             tabChips[tab] = chip
-            row.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
+            tabsRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
         }
         return HorizontalScrollView(context).apply {
             isFillViewport = false
-            addView(row, ViewGroup.LayoutParams(WRAP, WRAP))
+            addView(tabsRow, ViewGroup.LayoutParams(WRAP, WRAP))
         }
     }
 
@@ -143,6 +158,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
 
     override fun refresh() {
         for ((tab, chip) in tabChips) paintTab(tab, chip, chip.hasFocus())
+        for (iv in iconViews) iv.nextFocusDownId = selectedTabView()?.id ?: View.NO_ID
         val items = vm.homeFeeds[vm.homeTab]?.items.orEmpty()
         adapter.submit(items)
         when {
@@ -165,7 +181,6 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         recycler.visibility = if (adapter.itemCount == 0) View.INVISIBLE else View.VISIBLE
     }
 
-    /** 3:4 海报 ImageView：高度按宽度算，圆角靠 clipToOutline 裁。 */
     private class PosterImageView(context: Context) : ImageView(context) {
         init {
             scaleType = ImageView.ScaleType.CENTER_CROP
