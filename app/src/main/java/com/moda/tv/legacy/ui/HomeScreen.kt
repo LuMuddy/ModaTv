@@ -20,14 +20,14 @@ import com.moda.tv.model.HomeTab
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
- * 首页（View 版，按 master HomeScreen 高保真 + 六键交互对齐）。
- *
- * 六键语义（与 master 一致）：
- * - 工具栏图标 ←→ 移动；↓ → 当前选中 tab。
- * - tab 栏 ←→「扫过即切」；↑ → 工具栏；↓ → 网格首卡。
- * - 网格：首焦点第一张卡；←→/↓ 在网格内，不逃逸；首行 ↑ → 当前选中 tab。
+ * 首页（View 版）——按 master（Compose）黄金基准 1:1 重做。
+ * 版式/配色/图标/角标/六键焦点全部对齐原版。
  */
 class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
 
@@ -39,8 +39,13 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         layoutManager = GridLayoutManager(context, GRID_COLUMNS)
         adapter = this@HomeScreen.adapter
         clipToPadding = false
-        setPadding(dp(40), dp(8), dp(40), dp(24))
-        addItemDecoration(HGap(dp(10)))
+        setPadding(dp(48), dp(8), dp(48), dp(24))
+        addItemDecoration(HGap(dp(16)))
+    }
+    private val timeText = TextView(context).apply {
+        setTextColor(LegacyColors.textDim)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setPadding(dp(20), 0, 0, 0)
     }
     private val status = TextView(context).apply {
         setTextColor(LegacyColors.textDim)
@@ -54,23 +59,18 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     init {
         orientation = VERTICAL
         setBackgroundColor(LegacyColors.bg)
-
         addView(buildToolbar(), LinearLayout.LayoutParams(MATCH, WRAP))
         addView(buildTabRail(), LinearLayout.LayoutParams(MATCH, WRAP))
-
         statusFrame.addView(recycler, FrameLayout.LayoutParams(MATCH, MATCH))
         statusFrame.addView(status, FrameLayout.LayoutParams(MATCH, MATCH))
         addView(statusFrame, LinearLayout.LayoutParams(MATCH, 0, 1f))
-
         status.setOnClickListener { if (vm.homeError != null) vm.refreshAllHome("错误重试") }
-
         wireFocus()
     }
 
     private fun selectedTabView(): TextView? =
         tabChips[vm.homeTab] ?: tabChips[HomeTab.entries.first()]
 
-    /** 显式焦点路由，杜绝几何搜索乱跳。 */
     private fun wireFocus() {
         val firstIcon = iconViews.firstOrNull()
         tabsRow.upProvider = { firstIcon }
@@ -82,33 +82,39 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     private fun buildToolbar(): View {
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(48), dp(14), dp(48), dp(4))
+            setPadding(dp(48), dp(16), dp(48), dp(6))
         }
+        row.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_brand_modatv)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
         row.addView(TextView(context).apply {
             text = "ModaTv"
             setTextColor(LegacyColors.text)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
             typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), 0, 0, 0)
         })
+        row.addView(timeText)
         row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(iconButton(android.R.drawable.ic_menu_rotate) { vm.refreshHome() })
-        row.addView(iconButton(android.R.drawable.ic_menu_search) { vm.push(Dest.Search) })
-        row.addView(iconButton(android.R.drawable.ic_menu_recent_history) { vm.push(Dest.History) })
-        row.addView(iconButton(android.R.drawable.ic_menu_myplaces) { vm.push(Dest.Favorites) })
-        row.addView(iconButton(android.R.drawable.ic_menu_agenda) { vm.push(Dest.Completed) })
-        row.addView(iconButton(android.R.drawable.ic_menu_manage) { vm.push(Dest.Settings) })
+        row.addView(iconButton(R.drawable.ic_m_refresh) { vm.refreshHome() })
+        row.addView(iconButton(R.drawable.ic_m_search) { vm.push(Dest.Search) })
+        row.addView(iconButton(R.drawable.ic_m_history) { vm.push(Dest.History) })
+        row.addView(iconButton(R.drawable.ic_m_favorite) { vm.push(Dest.Favorites) })
+        row.addView(iconButton(R.drawable.ic_m_check) { vm.push(Dest.Completed) })
+        row.addView(iconButton(R.drawable.ic_m_settings) { vm.push(Dest.Settings) })
         return row
     }
 
     private fun iconButton(iconRes: Int, onClick: () -> Unit): ImageView {
-        val size = dp(40)
+        val size = dp(46)
         val iv = ImageView(context).apply {
             id = View.generateViewId()
             setImageResource(iconRes)
             setColorFilter(LegacyColors.text)
             setBackgroundResource(R.drawable.legacy_icon_normal)
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            scaleType = ImageView.ScaleType.FIT_CENTER
             isFocusable = true
             isFocusableInTouchMode = true
         }
@@ -123,7 +129,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     }
 
     private fun buildTabRail(): View {
-        tabsRow = TrapRow(context).apply { setPadding(dp(40), dp(6), dp(40), dp(6)); gravity = Gravity.CENTER_VERTICAL }
+        tabsRow = TrapRow(context).apply { setPadding(dp(48), dp(8), dp(48), dp(8)); gravity = Gravity.CENTER_VERTICAL }
         for (tab in HomeTab.entries) {
             val chip = TextView(context).apply {
                 id = View.generateViewId()
@@ -137,7 +143,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             chip.setOnClickListener { vm.selectHomeTab(tab) }
             chip.setOnFocusChangeListener { v, has ->
                 paintTab(tab, v as TextView, has)
-                if (has) vm.selectHomeTab(tab)   // master：scan-to-switch
+                if (has) vm.selectHomeTab(tab)
             }
             tabChips[tab] = chip
             tabsRow.addView(chip, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
@@ -150,15 +156,25 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
 
     private fun paintTab(tab: HomeTab, tv: TextView, focused: Boolean) {
         when {
-            focused -> { tv.setBackgroundResource(R.drawable.legacy_tab_focused); tv.setTextColor(LegacyColors.bg) }
-            tab == vm.homeTab -> { tv.setBackgroundResource(R.drawable.legacy_tab_selected); tv.setTextColor(LegacyColors.text) }
-            else -> { tv.setBackgroundColor(0); tv.setTextColor(LegacyColors.textDim) }
+            focused -> {
+                tv.setBackgroundResource(R.drawable.legacy_tab_focused)
+                tv.setTextColor(LegacyColors.bg); tv.typeface = Typeface.DEFAULT_BOLD
+            }
+            tab == vm.homeTab -> {
+                tv.setBackgroundResource(R.drawable.legacy_tab_selected)
+                tv.setTextColor(LegacyColors.text); tv.typeface = Typeface.DEFAULT_BOLD
+            }
+            else -> {
+                tv.setBackgroundColor(0)
+                tv.setTextColor(LegacyColors.textDim); tv.typeface = Typeface.DEFAULT
+            }
         }
     }
 
     override fun refresh() {
         for ((tab, chip) in tabChips) paintTab(tab, chip, chip.hasFocus())
         for (iv in iconViews) iv.nextFocusDownId = selectedTabView()?.id ?: View.NO_ID
+        timeText.text = timeLabel()
         val items = vm.homeFeeds[vm.homeTab]?.items.orEmpty()
         adapter.submit(items)
         when {
@@ -175,6 +191,20 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         }
     }
 
+    private fun timeLabel(): String {
+        val at = vm.homeFetchedAt
+        val hhmm = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val last = if (at <= 0L) context.getString(R.string.home_last_refresh_never) else {
+            val d = Calendar.getInstance().apply { timeInMillis = at }
+            val now = Calendar.getInstance()
+            val sameDay = d.get(Calendar.YEAR) == now.get(Calendar.YEAR) && d.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+            val day = if (sameDay) context.getString(R.string.home_day_today) else SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(at))
+            context.getString(R.string.home_last_refresh, "$day " + hhmm.format(Date(at)))
+        }
+        val nowTxt = context.getString(R.string.home_now, hhmm.format(Date(System.currentTimeMillis())))
+        return "$last · $nowTxt"
+    }
+
     private fun showStatus(text: String) {
         status.text = text
         status.visibility = View.VISIBLE
@@ -182,15 +212,32 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     }
 
     private class PosterImageView(context: Context) : ImageView(context) {
-        init {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundResource(R.drawable.legacy_poster_round)
-            clipToOutline = true
-        }
+        init { scaleType = ImageView.ScaleType.CENTER_CROP }
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             setMeasuredDimension(w, w * 4 / 3)
         }
+    }
+
+    private fun categoryRes(code: Int): Int = when (code) {
+        1 -> R.string.tab_movie
+        2 -> R.string.tab_tv
+        3 -> R.string.tab_cartoon
+        4 -> R.string.tab_sports
+        9 -> R.string.tab_doco
+        10 -> R.string.tab_variety
+        29 -> R.string.tab_auto
+        106 -> R.string.tab_child
+        111 -> R.string.tab_art
+        else -> 0
+    }
+
+    private fun badge(text: String, blue: Boolean): TextView = TextView(context).apply {
+        this.text = text
+        setTextColor(0xFFFFFFFF.toInt())
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (blue) 14f else 13f)
+        setBackgroundResource(if (blue) R.drawable.bg_badge_blue else R.drawable.bg_badge_dark)
+        setPadding(dp(8), dp(3), dp(8), dp(3))
     }
 
     private inner class CardAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<CardAdapter.VH>() {
@@ -210,15 +257,20 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
                 isFocusable = true
                 isFocusableInTouchMode = true
                 setBackgroundResource(R.drawable.legacy_card_normal)
+                clipToOutline = true
             }
+            val coverBox = FrameLayout(context)
             val poster = PosterImageView(context)
-            card.addView(poster, LinearLayout.LayoutParams(MATCH, WRAP))
+            coverBox.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
+            val badges = LinearLayout(context).apply { orientation = VERTICAL; gravity = Gravity.END }
+            coverBox.addView(badges, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
+            card.addView(coverBox, LinearLayout.LayoutParams(MATCH, WRAP))
             val title = TextView(context).apply {
                 setTextColor(LegacyColors.text)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(12), dp(8), dp(12), dp(10))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             card.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
             card.setOnFocusChangeListener { v, has ->
@@ -236,6 +288,15 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             val item = items[position]
             holder.title.text = item.title
             LegacyImage.load(item.thumbCover, holder.poster)
+            // 角标：分类(蓝) + 榜位/评分(深)
+            val badges = ((holder.card.getChildAt(0) as FrameLayout).getChildAt(1) as LinearLayout)
+            badges.removeAllViews()
+            val cr = categoryRes(item.categoryType)
+            if (cr != 0) badges.addView(badge(context.getString(cr), true))
+            if (item.badge.isNotBlank()) {
+                if (badges.childCount > 0) badges.addView(View(context), LinearLayout.LayoutParams(1, dp(4)))
+                badges.addView(badge(item.badge, false))
+            }
         }
 
         override fun getItemCount(): Int = items.size
@@ -248,6 +309,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             val col = pos % GRID_COLUMNS
             outRect.left = if (col == 0) 0 else gap / 2
             outRect.right = if (col == GRID_COLUMNS - 1) 0 else gap / 2
+            outRect.bottom = gap
         }
     }
 
