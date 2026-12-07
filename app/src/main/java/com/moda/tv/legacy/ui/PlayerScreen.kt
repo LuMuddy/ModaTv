@@ -45,6 +45,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     private var lastError: PlayerError? = null
 
     private val surfaceView = SurfaceView(context)
+    private val danmakuView = DanmakuView(context)
     private val osd = FrameLayout(context)
     private val topTitle = TextView(context)
     private val topQuality = TextView(context)
@@ -62,7 +63,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
 
     private var osdVisible = false
     private var slotIndex = 0
-    private var slotCount = 9
+    private var slotCount = 10
     private var speedIndex = 0
 
     private val handler = Handler(Looper.getMainLooper())
@@ -80,6 +81,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
 
         val content = FrameLayout(context)
         content.addView(surfaceView, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(danmakuView, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // OSD 容器
         osd.visibility = View.GONE
@@ -138,6 +140,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
                 startIfPossible()
                 topTitle.text = buildString { append(st.title); if (st.episodeLabel.isNotBlank()) append("  ").append(st.episodeLabel) }
                 topQuality.text = st.selectedTier?.let { tierText(context, it) }.orEmpty()
+                danmakuView.updateData(vm.danmakuWindow, vm.playerSettings.value.danmakuEnabled, vm.playerSettings.value.danmakuSizeSp)
                 buildSlots()
             }
         }
@@ -178,6 +181,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         val pos = e.positionMs; val dur = e.durationMs
         if (dur > 0L) { progress.set(pos.toFloat() / dur, e.bufferedMs.toFloat() / dur); timeText.text = fmt(pos) + " / " + fmt(dur) }
         vm.onProgress(pos, dur)
+        danmakuView.updateClock(pos, e.isPlaying)
         if (osdVisible) { if (panelOpen) Unit }
     }
 
@@ -193,6 +197,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             q,
             context.getString(R.string.player_episodes),
             PlayerSpeedOptions[speedIndex.coerceIn(0, PlayerSpeedOptions.lastIndex)].label,
+            context.getString(R.string.player_danmaku),
             context.getString(R.string.player_aspect),
             context.getString(s.decoderMode.labelRes),
             "IJK",
@@ -228,12 +233,21 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             1 -> cycleTier()
             2 -> openEpisodePanel()
             3 -> cycleSpeed()
-            4 -> cycleAspect()
-            5 -> cycleDecoder()
-            6 -> { statusText.text = "IJK" }
-            7 -> { vm.markIntro(); statusText.text = context.getString(R.string.player_mark_intro_saved) }
-            8 -> { vm.markOutro(); statusText.text = context.getString(R.string.player_mark_outro_saved) }
+            4 -> toggleDanmaku()
+            5 -> cycleAspect()
+            6 -> cycleDecoder()
+            7 -> { statusText.text = "IJK" }
+            8 -> { vm.markIntro(); statusText.text = context.getString(R.string.player_mark_intro_saved) }
+            9 -> { vm.markOutro(); statusText.text = context.getString(R.string.player_mark_outro_saved) }
         }
+    }
+
+    private fun toggleDanmaku() {
+        val s = vm.playerSettings.value
+        val next = s.copy(danmakuEnabled = !s.danmakuEnabled)
+        vm.updatePlayerSettings(next)
+        danmakuView.updateData(vm.danmakuWindow, next.danmakuEnabled, next.danmakuSizeSp)
+        buildSlots()
     }
 
     private fun cycleAspect() {
