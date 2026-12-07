@@ -291,7 +291,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         panelList.removeAllViews()
         for ((i, ep) in panelEpisodes.withIndex()) {
             panelList.addView(TextView(context).apply {
-                text = ep.label
+                text = context.getString(R.string.lib_episode_no, ep.index + 1)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 setPadding(dp(20), dp(14), dp(20), dp(14))
                 if (i == panelIndex) { setTextColor(LegacyColors.bg); setBackgroundResource(R.drawable.legacy_tab_focused) }
