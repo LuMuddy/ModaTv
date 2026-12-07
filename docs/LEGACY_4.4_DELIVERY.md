@@ -86,3 +86,19 @@ MainActivity 里的 demo intent 分支即可，不影响其它代码。
 - 依赖审计（releaseRuntimeClasspath）：**无 `androidx.compose` / `media3` / `tv-material` 残留**；
   OkHttp `3.12.13`、DataStore `1.0.0`。
 - Release 包装到 TV 模拟器实测：起授权门、无崩溃；调试演示数据只存在于 debug 构建（release 不带 `--ez demo` 分支生效）。
+
+## 九、最终状态（本机可验证部分全部通过）
+
+- 9 屏（首页/详情/播放/设置/历史/已看完/收藏/搜索）均按 master 版式 + 六键交互重做并逐屏与原版对拍；
+- 播放：真实后端第1集 960P 出画（`first frame decoded` + `VIDEO_RENDERING_START`）+ 弹幕滚动 + OSD 十槽
+  （播放暂停/清晰度/选集/倍速/弹幕/比例/解码/内核/片头/片尾）；
+- 历史落盘闭环、收藏/已看完、设置子页、搜索（系统输入法）均实测；
+- `assembleDebug` / `assembleRelease` 通过；`lintDebug` NewApi **0 error**；release v1+v2 签名可装 4.4；
+- 关键 4.4 兼容修复：`setClipToOutline`(API21)→RoundedBitmapDrawable、ConcurrentHashMap.newKeySet/computeIfAbsent(API24)、
+  OkHttp 4→3.12、DataStore 1.1→1.0、media3→IJK。
+
+### 唯一未完成项
+
+**在 API 19 真机上启动走通**：本机模拟器（37.3）QEMU2 不支持 32 位 ARM guest（android-19 armv7 启动报
+`FATAL: CPU Architecture 'arm' is not supported`），且现无 4.4 真机接入。需用户提供 API 19 电视盒子
+（adb）才能完成最后一步真机验收。其余 objective 均已达成。
