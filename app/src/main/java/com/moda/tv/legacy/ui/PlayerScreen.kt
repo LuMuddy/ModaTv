@@ -62,6 +62,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
 
     private var osdVisible = false
     private var slotIndex = 0
+    private var slotCount = 9
     private var speedIndex = 0
 
     private val handler = Handler(Looper.getMainLooper())
@@ -73,6 +74,7 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
 
     init {
         setBackgroundColor(Color.BLACK)
+        speedIndex = PlayerSpeedOptions.indexOfFirst { it.value == vm.playerSettings.value.speed }.let { if (it < 0) 0 else it }
         isFocusable = true
         isFocusableInTouchMode = true
 
@@ -98,7 +100,11 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         timeText.setTextColor(0xFFCFD6E4.toInt()); timeText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); timeText.setPadding(0, dp(6), 0, dp(8))
         bottom.addView(timeText, LinearLayout.LayoutParams(MATCH, WRAP))
         slotsRow.orientation = LinearLayout.HORIZONTAL
-        bottom.addView(slotsRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        val slotsScroll = android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER
+            addView(slotsRow)
+        }
+        bottom.addView(slotsScroll, LinearLayout.LayoutParams(MATCH, WRAP))
         statusText.setTextColor(0xFFFFD166.toInt()); statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); statusText.setPadding(0, dp(6), 0, 0)
         bottom.addView(statusText, LinearLayout.LayoutParams(MATCH, WRAP))
         osdColumn.addView(bottom, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -180,24 +186,29 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     private fun buildSlots() {
         slotsRow.removeAllViews()
         val st = ready()
+        val s = vm.playerSettings.value
         val q = st?.selectedTier?.let { tierText(context, it) } ?: context.getString(R.string.player_quality)
         val labels = listOf(
             if (engine?.isPlaying == true) "⏸" else "▶",
-            "-10s", "+10s",
-            context.getString(R.string.player_quality) + " " + q,
+            q,
             context.getString(R.string.player_episodes),
-            context.getString(R.string.player_speed) + " " + PlayerSpeedOptions[speedIndex.coerceIn(0, PlayerSpeedOptions.lastIndex)].label,
-            context.getString(R.string.search_back),
+            PlayerSpeedOptions[speedIndex.coerceIn(0, PlayerSpeedOptions.lastIndex)].label,
+            context.getString(R.string.player_aspect),
+            context.getString(s.decoderMode.labelRes),
+            "IJK",
+            context.getString(R.string.player_intro),
+            context.getString(R.string.player_outro),
         )
+        slotCount = labels.size
         for ((i, label) in labels.withIndex()) {
             val tv = TextView(context).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
                 if (i == slotIndex) { setTextColor(LegacyColors.bg); setBackgroundResource(R.drawable.legacy_tab_focused) }
                 else { setTextColor(LegacyColors.text); setBackgroundColor(0x33FFFFFF) }
             }
-            slotsRow.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
+            slotsRow.addView(tv, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(8) })
         }
     }
 
@@ -207,20 +218,37 @@ class PlayerScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     private fun scheduleHide() { handler.removeCallbacks(hideRunnable); handler.postDelayed(hideRunnable, 5000) }
 
     private fun moveSlot(delta: Int) {
-        slotIndex = (slotIndex + delta).coerceIn(0, 6); buildSlots(); scheduleHide()
+        slotIndex = (slotIndex + delta).coerceIn(0, slotCount - 1); buildSlots(); scheduleHide()
     }
 
     private fun activateSlot() {
         scheduleHide()
         when (slotIndex) {
             0 -> togglePlay()
-            1 -> seek(-10_000L)
-            2 -> seek(10_000L)
-            3 -> cycleTier()
-            4 -> openEpisodePanel()
-            5 -> cycleSpeed()
-            6 -> { vm.flushHistory(); vm.pop() }
+            1 -> cycleTier()
+            2 -> openEpisodePanel()
+            3 -> cycleSpeed()
+            4 -> cycleAspect()
+            5 -> cycleDecoder()
+            6 -> { statusText.text = "IJK" }
+            7 -> { vm.markIntro(); statusText.text = context.getString(R.string.player_mark_intro_saved) }
+            8 -> { vm.markOutro(); statusText.text = context.getString(R.string.player_mark_outro_saved) }
         }
+    }
+
+    private fun cycleAspect() {
+        val s = vm.playerSettings.value
+        val modes = com.moda.tv.data.local.AspectMode.entries
+        val idx = modes.indexOfFirst { it == s.aspectMode }.let { if (it < 0) 0 else it }
+        vm.updatePlayerSettings(s.copy(aspectMode = modes[(idx + 1) % modes.size]))
+        buildSlots()
+    }
+
+    private fun cycleDecoder() {
+        val s = vm.playerSettings.value
+        val next = if (s.decoderMode == DecoderMode.Hardware) DecoderMode.Software else DecoderMode.Hardware
+        vm.updatePlayerSettings(s.copy(decoderMode = next))
+        buildSlots()
     }
 
     private fun togglePlay() { val e = engine ?: return; if (e.isPlaying) e.pause() else e.play(); buildSlots() }

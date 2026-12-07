@@ -1699,6 +1699,19 @@ class TvViewModel(private val app: Context) : ViewModel() {
 
     fun onTierChangeFromPlayer(tier: Tier) = changeTier(tier)
 
+    /** 播放 OSD「片头/片尾」打点：把当前位置写进 IntroOutroStore（与 master 的标记语义一致）。 */
+    fun markIntro() {
+        val st = player as? PlayerUi.Ready ?: return
+        val ms = lastPosMs
+        viewModelScope.launch { runCatching { introOutro.setIntro(st.cid, ms) } }
+    }
+
+    fun markOutro() {
+        val st = player as? PlayerUi.Ready ?: return
+        val ms = lastPosMs
+        viewModelScope.launch { runCatching { introOutro.setOutro(st.cid, ms) } }
+    }
+
     /**
      * 直链过期后的原位续播：重打一次 vkey，把地址换成新的，进度原地接上。
      *
