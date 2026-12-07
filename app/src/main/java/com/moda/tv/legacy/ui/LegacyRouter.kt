@@ -94,7 +94,7 @@ class LegacyRouter(
             is Dest.Completed -> "completed" to { LibraryScreen(context, vm, LibraryKind.Completed) }
             is Dest.Favorites -> "favorites" to { LibraryScreen(context, vm, LibraryKind.Favorites) }
             is Dest.Settings -> "settings" to { SettingsScreen(context, vm) }
-            is Dest.SettingsGroup -> "settings:${dest.group}" to { SettingsScreen(context, vm) }
+            is Dest.SettingsGroup -> "settings:${dest.group}" to { SettingsScreen(context, vm, dest.group) }
             is Dest.Player -> "player:${dest.vid}" to { PlayerScreen(context, vm) }
         }
     }
