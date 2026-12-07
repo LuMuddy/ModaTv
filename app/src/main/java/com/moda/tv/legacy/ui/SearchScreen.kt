@@ -78,11 +78,11 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(48), dp(18), dp(48), dp(8)) }
         header.addView(TextView(context).apply {
             text = context.getString(R.string.search_title); setTextColor(LegacyColors.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f); typeface = Typeface.DEFAULT_BOLD; setPadding(0, 0, dp(20), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 40f); typeface = Typeface.DEFAULT_BOLD; setPadding(0, 0, dp(20), 0)
         })
         header.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f))
-        header.addView(actionChip(context.getString(R.string.search_clear_history)) { input.setText(""); showIdle() })
-        header.addView(actionChip(context.getString(R.string.search_submit)) { submit() })
+        header.addView(primaryChip(context.getString(R.string.search_submit)) { submit() })
+        header.addView(actionChip(context.getString(R.string.search_back)) { vm.pop() })
         addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
 
         addView(status, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -134,7 +134,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             val words = runCatching { Repo.hotWords() }.getOrDefault(emptyList())
             hotRow.removeAllViews()
             for (w in words.take(16)) hotRow.addView(chip(w) { input.setText(w); submit() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
-            if (words.isNotEmpty()) input.hint = words.first()
+            if (words.isNotEmpty()) input.hint = context.getString(R.string.search_hint_hotword, words.first())
         }
     }
 
@@ -186,6 +186,16 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             v.setBackgroundResource(if (has) R.drawable.legacy_icon_focused else R.drawable.legacy_icon_normal)
             (v as TextView).setTextColor(if (has) LegacyColors.bg else LegacyColors.text)
         }
+    }
+
+    private fun primaryChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+        text = label; setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        setPadding(dp(22), dp(10), dp(22), dp(10)); gravity = Gravity.CENTER
+        setBackgroundResource(R.drawable.legacy_cta)
+        isFocusable = true; isFocusableInTouchMode = true
+        setOnClickListener { onClick() }
+        setOnFocusChangeListener { v, has -> v.setBackgroundResource(if (has) R.drawable.legacy_cta_focus else R.drawable.legacy_cta) }
+        layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(10) }
     }
 
     private fun actionChip(label: String, onClick: () -> Unit): TextView = chip(label, onClick).apply {
