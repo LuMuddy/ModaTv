@@ -38,7 +38,7 @@ class SettingsScreen(context: Context, vm: TvViewModel, private val group: Setti
         val titleRes = group?.titleRes ?: R.string.settings_title
         header.addView(TextView(context).apply {
             text = context.getString(titleRes); setTextColor(LegacyColors.text)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (group == null) 32f else 28f); typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (group == null) 44f else 40f); typeface = Typeface.DEFAULT_BOLD
         })
         header.addView(TextView(context).apply {
             text = group?.let { context.getString(it.descRes) } ?: context.getString(R.string.settings_subtitle)
@@ -72,7 +72,13 @@ class SettingsScreen(context: Context, vm: TvViewModel, private val group: Setti
     private fun buildMenu(col: LinearLayout) {
         val s = vm.playerSettings.value
         for (id in SettingsSectionId.entries) {
-            val summary = if (id == SettingsSectionId.Playback) speedLabel(s.speed) else ""
+            val summary = when (id) {
+                SettingsSectionId.Playback ->
+                    context.getString(com.moda.tv.data.local.PlayerCore.Ijk.labelRes) + " · " +
+                        context.getString(s.decoderMode.labelRes) + " · " + speedLabel(s.speed)
+                SettingsSectionId.Network -> if (vm.authSession.value != null) context.getString(R.string.settings_auth_authorized) else context.getString(R.string.settings_auth_unauthorized)
+                SettingsSectionId.About -> "ModaTv " + BuildConfig.VERSION_NAME
+            }
             col.addView(groupCard(id, summary) { vm.push(Dest.SettingsGroup(id)) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(12) })
         }
     }
@@ -80,18 +86,27 @@ class SettingsScreen(context: Context, vm: TvViewModel, private val group: Setti
     private fun groupCard(id: SettingsSectionId, summary: String, onClick: () -> Unit): View {
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(28), dp(20), dp(28), dp(20))
-            setBackgroundResource(R.drawable.legacy_card_normal)
+            setPadding(dp(28), dp(20), dp(24), dp(20))
+            setBackgroundResource(R.drawable.legacy_menu_normal)
             isFocusable = true; isFocusableInTouchMode = true
         }
         val textCol = LinearLayout(context).apply { orientation = VERTICAL }
-        textCol.addView(TextView(context).apply { text = context.getString(id.titleRes); setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f); typeface = Typeface.DEFAULT_BOLD })
-        textCol.addView(TextView(context).apply { text = context.getString(id.descRes); setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(4), 0, 0) })
+        val titleTv = TextView(context).apply { text = context.getString(id.titleRes); setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f); typeface = Typeface.DEFAULT_BOLD }
+        val descTv = TextView(context).apply { text = context.getString(id.descRes); setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(4), 0, 0) }
+        textCol.addView(titleTv, LinearLayout.LayoutParams(WRAP, WRAP))
+        textCol.addView(descTv, LinearLayout.LayoutParams(WRAP, WRAP))
         row.addView(textCol, LinearLayout.LayoutParams(0, WRAP, 1f))
-        if (summary.isNotBlank()) row.addView(TextView(context).apply { setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); text = summary })
-        row.setOnFocusChangeListener { v, has ->
-            v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal)
+        val summaryTv = TextView(context).apply { text = summary; setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f) }
+        val chevron = TextView(context).apply { text = "›"; setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f); setPadding(dp(16), 0, 0, 0) }
+        row.addView(summaryTv, LinearLayout.LayoutParams(WRAP, WRAP))
+        row.addView(chevron, LinearLayout.LayoutParams(WRAP, WRAP))
+        fun paint(focused: Boolean) {
+            row.setBackgroundResource(if (focused) R.drawable.legacy_menu_focus else R.drawable.legacy_menu_normal)
+            val main = if (focused) LegacyColors.bg else LegacyColors.text
+            val dim = if (focused) LegacyColors.bg else LegacyColors.textDim
+            titleTv.setTextColor(main); descTv.setTextColor(dim); summaryTv.setTextColor(dim); chevron.setTextColor(dim)
         }
+        row.setOnFocusChangeListener { _, has -> paint(has) }
         row.setOnClickListener { onClick() }
         return row
     }
