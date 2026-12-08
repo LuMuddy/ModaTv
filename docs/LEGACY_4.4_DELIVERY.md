@@ -102,3 +102,15 @@ MainActivity 里的 demo intent 分支即可，不影响其它代码。
 **在 API 19 真机上启动走通**：本机模拟器（37.3）QEMU2 不支持 32 位 ARM guest（android-19 armv7 启动报
 `FATAL: CPU Architecture 'arm' is not supported`），且现无 4.4 真机接入。需用户提供 API 19 电视盒子
 （adb）才能完成最后一步真机验收。其余 objective 均已达成。
+
+## 十、UI 对齐记录（按反馈迭代）
+
+- **卡片**：图片铺满（FIT_XY，不裁切）、标题浮在图片底部（带阴影、无暗色蒙版）、整卡 **12dp 圆角白框聚焦**；
+  圆角由 `RoundedImageView` 在 View 层按 dp 裁，和聚焦框同半径，杜绝「边框吐出来」。
+- **首页/搜索**：全图+浮层卡；**历史/已看完/收藏**：图下文字条 + 删除 + 集号；**详情**：左海报14dp + 44sp标题 +
+  ▶继续播放 + 简介3行 + 心形收藏 + 文字选集卡；**设置**：菜单白底反色卡 + 摘要 + 箭头，子页行白底反色。
+- **播放 OSD**：十控制槽（播放暂停/清晰度/选集/倍速/弹幕/比例/解码/内核/片头/片尾）+ 弹幕层 + 分层返回。
+- 修复过的坑：图片被裁底（改 FIT_XY/真实比例）、圆角与边框半径不一致（View 级裁剪）、搜索空输入误用带引号提示串、
+  首页角标缺失（旧缓存 categoryType=0，刷新恢复）。
+
+> 全部改动 `assembleDebug/Release` 通过、`lintDebug` NewApi **0 error**；release `minSdk=19`、arm64+armv7、v1+v2 签名。
