@@ -178,12 +178,19 @@ class SettingsScreen(context: Context, vm: TvViewModel, private val group: Setti
             isFocusable = true; isFocusableInTouchMode = true
         }
         val top = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(context).apply { text = label; setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val labelTv = TextView(context).apply { text = label; setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f) }
+        top.addView(labelTv, LinearLayout.LayoutParams(0, WRAP, 1f))
         val valueTv = TextView(context).apply { text = initial; setTextColor(LegacyColors.accentSoft); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD }
         top.addView(valueTv)
         row.addView(top, LinearLayout.LayoutParams(MATCH, WRAP))
-        row.addView(TextView(context).apply { text = hint; setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setPadding(0, dp(4), 0, 0) })
-        row.setOnFocusChangeListener { v, has -> v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal) }
+        val hintTv = TextView(context).apply { text = hint; setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setPadding(0, dp(4), 0, 0) }
+        row.addView(hintTv)
+        row.setOnFocusChangeListener { v, has ->
+            v.setBackgroundResource(if (has) R.drawable.legacy_card_focus_white else R.drawable.legacy_card_normal)
+            labelTv.setTextColor(if (has) LegacyColors.bg else LegacyColors.text)
+            valueTv.setTextColor(if (has) LegacyColors.bg else LegacyColors.accentSoft)
+            hintTv.setTextColor(if (has) LegacyColors.bg else LegacyColors.textDim)
+        }
         row.setOnClickListener { valueTv.text = onNext() }
         col.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
     }
@@ -195,7 +202,7 @@ class SettingsScreen(context: Context, vm: TvViewModel, private val group: Setti
         setBackgroundResource(R.drawable.legacy_card_normal)
         isFocusable = true; isFocusableInTouchMode = true
         setOnFocusChangeListener { v, has ->
-            v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal)
+            v.setBackgroundResource(if (has) R.drawable.legacy_card_focus_white else R.drawable.legacy_card_normal)
             (v as TextView).setTextColor(if (has) LegacyColors.bg else LegacyColors.text)
         }
     }

@@ -761,6 +761,17 @@ class TvViewModel(private val app: Context) : ViewModel() {
             url = urlOverride ?: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
             hlsUrl = "", tiers = emptyList(), selectedTier = null, startPositionMs = 0L, episodes = eps,
         )
+        // 演示弹幕：用于本地流走查弹幕分道（真实弹幕需授权，debug 下先给一窗样本）
+        danmakuWindow = (1..40).map { i ->
+            com.moda.tv.model.Danmaku(
+                id = "d$i",
+                text = "弹幕测试 $i 这是一条比较长的弹幕内容",
+                timeMs = (i * 150L) % 7000L,
+                mode = if (i % 7 == 0) 1 else 0,
+                color = if (i % 3 == 0) 0xFFCC00 else 0xFFFFFF,
+                size = 1,
+            )
+        }
     }
 
     fun push(dest: Dest) {
