@@ -37,7 +37,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
     private val column = LinearLayout(context).apply { orientation = VERTICAL }
     private val cover = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
+        scaleType = ImageView.ScaleType.FIT_XY
         setBackgroundResource(R.drawable.legacy_cover14)
     }
     private val titleView = TextView(context).apply {

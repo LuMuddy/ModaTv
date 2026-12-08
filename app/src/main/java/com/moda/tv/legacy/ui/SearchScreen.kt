@@ -203,7 +203,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     }
 
     private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        init { scaleType = ImageView.ScaleType.CENTER_CROP }
+        init { scaleType = ImageView.ScaleType.FIT_XY }
         override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
     }
 

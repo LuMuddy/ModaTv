@@ -215,7 +215,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
     }
 
     private class PosterImageView(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        init { scaleType = ImageView.ScaleType.CENTER_CROP }
+        init { scaleType = ImageView.ScaleType.FIT_XY }
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             setMeasuredDimension(w, w * 4 / 3)

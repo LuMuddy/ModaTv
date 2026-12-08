@@ -144,7 +144,7 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
     private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        init { scaleType = ScaleType.CENTER_CROP }
+        init { scaleType = ScaleType.FIT_XY }
         override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
     }
 
