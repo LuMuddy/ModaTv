@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private var hotWordHint: String = ""
     private val historyStore: SearchHistoryStore = SearchHistoryStoreImpl.create(context)
 
     private val input = EditText(context).apply {
@@ -135,7 +136,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             val words = runCatching { Repo.hotWords() }.getOrDefault(emptyList())
             hotRow.removeAllViews()
             for (w in words.take(16)) hotRow.addView(chip(w) { input.setText(w); submit() }, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = dp(10) })
-            if (words.isNotEmpty()) input.hint = context.getString(R.string.search_hint_hotword, words.first())
+            if (words.isNotEmpty()) { hotWordHint = words.first(); input.hint = context.getString(R.string.search_hint_hotword, words.first()) }
         }
     }
 
@@ -149,7 +150,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
 
     private fun submit() {
         val q = input.text.toString().trim()
-        val query = if (q.isEmpty()) input.hint?.toString()?.trim().orEmpty() else q
+        val query = if (q.isEmpty()) hotWordHint else q
         if (query.isEmpty()) return
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(input.windowToken, 0)
         status.text = context.getString(R.string.search_loading, query)
