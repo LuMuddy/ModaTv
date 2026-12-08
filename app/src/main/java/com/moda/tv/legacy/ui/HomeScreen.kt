@@ -254,7 +254,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             val card = android.widget.FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
             val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
             val cover = android.widget.FrameLayout(context)
-            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY }
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.FIT_XY }
             cover.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
             val badges = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
             cover.addView(badges, android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })

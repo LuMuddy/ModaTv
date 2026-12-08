@@ -211,7 +211,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
             val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
-            content.addView(RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY }, LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.FIT_XY }, LinearLayout.LayoutParams(MATCH, WRAP))
             val title = TextView(context).apply {
                 setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), dp(10), dp(12), dp(10))
