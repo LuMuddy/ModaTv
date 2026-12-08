@@ -210,23 +210,23 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
     private inner class ResultAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<ResultAdapter.VH>() {
         private var items: List<VideoItem> = emptyList()
         fun submit(d: List<VideoItem>) { if (d == items) return; items = d; notifyDataSetChanged() }
-        inner class VH(val card: LinearLayout, val poster: ImageView, val title: TextView) : RecyclerView.ViewHolder(card)
+        inner class VH(val card: FrameLayout, val poster: ImageView, val title: TextView, val border: View) : RecyclerView.ViewHolder(card)
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; isFocusable = true; isFocusableInTouchMode = true
-                setBackgroundResource(R.drawable.legacy_card_normal)
-            }
+            val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
             val poster = Poster(context)
-            val cover = FrameLayout(context)
-            cover.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
-            card.addView(cover, LinearLayout.LayoutParams(MATCH, WRAP))
+            card.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
+            val scrim = View(context).apply { setBackgroundResource(R.drawable.legacy_scrim_bottom) }
+            card.addView(scrim, FrameLayout.LayoutParams(MATCH, dp(96), Gravity.BOTTOM))
             val title = TextView(context).apply {
-                setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), dp(10), dp(12), dp(10))
+                setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, dp(12), dp(10))
             }
-            card.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-            card.setOnFocusChangeListener { v, has -> v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal) }
-            val vh = VH(card, poster, title)
+            card.addView(title, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
+            card.addView(border, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
+            val vh = VH(card, poster, title, border)
             card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onClick(items[p]) }
             return vh
         }
