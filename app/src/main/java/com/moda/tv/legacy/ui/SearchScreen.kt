@@ -210,18 +210,18 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         inner class VH(val card: FrameLayout, val poster: ImageView, val title: TextView, val border: View) : RecyclerView.ViewHolder(card)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
-            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY }
-            card.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
+            val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
+            content.addView(RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY }, LinearLayout.LayoutParams(MATCH, WRAP))
             val title = TextView(context).apply {
-                setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, dp(12), dp(10))
-                setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
+                setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), dp(10), dp(12), dp(10))
             }
-            card.addView(title, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            content.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
+            card.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
             val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
             card.addView(border, FrameLayout.LayoutParams(MATCH, MATCH))
             card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
-            val vh = VH(card, poster, title, border)
+            val vh = VH(card, content.getChildAt(0) as ImageView, title, border)
             card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onClick(items[p]) }
             return vh
         }

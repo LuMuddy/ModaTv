@@ -252,19 +252,19 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = android.widget.FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
-            val poster = RoundedImageView(context).apply {
-                cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY
-            }
-            card.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
-            val title = TextView(context).apply {
-                setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(12), 0, dp(12), dp(10))
-                setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
-            }
-            card.addView(title, android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
+            val cover = android.widget.FrameLayout(context)
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.FIT_XY }
+            cover.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
             val badges = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-            card.addView(badges, android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
+            cover.addView(badges, android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
+            content.addView(cover, LinearLayout.LayoutParams(MATCH, WRAP))
+            val title = TextView(context).apply {
+                setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            content.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
+            card.addView(content, android.widget.FrameLayout.LayoutParams(MATCH, WRAP))
             val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
             card.addView(border, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
             card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
