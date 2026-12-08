@@ -164,7 +164,7 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
             val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
             val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
             val cover = FrameLayout(context)
-            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP }
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.FIT_XY }
             cover.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
             if (kind == LibraryKind.History) cover.addView(ProgressOverlay(context), FrameLayout.LayoutParams(MATCH, dp(6), Gravity.BOTTOM))
             if (kind == LibraryKind.Completed) {
