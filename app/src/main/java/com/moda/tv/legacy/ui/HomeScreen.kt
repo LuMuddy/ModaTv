@@ -243,46 +243,45 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         setPadding(dp(8), dp(3), dp(8), dp(3))
     }
 
+    /** 全图铺满的卡片：高度按宽度 4:3，标题浮在图片底部，聚焦时整卡外圈加白框 */
+    private class PosterCard(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            setMeasuredDimension(w, w * 4 / 3)
+        }
+    }
+
     private inner class CardAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<CardAdapter.VH>() {
         private var items: List<VideoItem> = emptyList()
+        fun submit(data: List<VideoItem>) { if (data == items) return; items = data; notifyDataSetChanged() }
 
-        fun submit(data: List<VideoItem>) {
-            if (data == items) return
-            items = data
-            notifyDataSetChanged()
-        }
-
-        inner class VH(val card: LinearLayout, val poster: ImageView, val title: TextView) : RecyclerView.ViewHolder(card)
+        inner class VH(val card: android.widget.FrameLayout, val poster: android.widget.ImageView, val title: TextView, val badges: LinearLayout, val border: View) : RecyclerView.ViewHolder(card)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = LinearLayout(context).apply {
-                orientation = VERTICAL
-                isFocusable = true
-                isFocusableInTouchMode = true
-                setBackgroundResource(R.drawable.legacy_card_normal)
+            val card = android.widget.FrameLayout(context).apply {
+                isFocusable = true; isFocusableInTouchMode = true
             }
-            val coverBox = FrameLayout(context)
-            val poster = PosterImageView(context)
-            coverBox.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
-            val badges = LinearLayout(context).apply { orientation = VERTICAL; gravity = Gravity.END }
-            coverBox.addView(badges, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
-            card.addView(coverBox, LinearLayout.LayoutParams(MATCH, WRAP))
+            // 图片铺满整张卡（PosterCard 决定 4:3 高度）
+            val poster = PosterCard(context).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY }
+            card.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            // 底部渐变遮罩，保证标题可读
+            val scrim = View(context).apply { setBackgroundResource(R.drawable.legacy_scrim_bottom) }
+            card.addView(scrim, android.widget.FrameLayout.LayoutParams(MATCH, dp(96), Gravity.BOTTOM))
+            // 标题浮在图片上（底部）
             val title = TextView(context).apply {
-                setTextColor(LegacyColors.text)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, dp(12), dp(10))
             }
-            card.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
-            card.setOnFocusChangeListener { v, has ->
-                v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal)
-            }
-            val vh = VH(card, poster, title)
-            card.setOnClickListener {
-                val pos = vh.adapterPosition
-                if (pos != RecyclerView.NO_POSITION) onClick(items[pos])
-            }
+            card.addView(title, android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+            // 右上角标（分类蓝 + 榜位深）
+            val badges = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+            card.addView(badges, android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
+            // 聚焦外框（画在最上层）
+            val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
+            card.addView(border, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+            card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
+            val vh = VH(card, poster, title, badges, border)
+            card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onClick(items[p]) }
             return vh
         }
 
@@ -290,14 +289,12 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
             val item = items[position]
             holder.title.text = item.title
             LegacyImage.load(item.thumbCover, holder.poster)
-            // 角标：分类(蓝) + 榜位/评分(深)
-            val badges = ((holder.card.getChildAt(0) as FrameLayout).getChildAt(1) as LinearLayout)
-            badges.removeAllViews()
+            holder.badges.removeAllViews()
             val cr = categoryRes(item.categoryType)
-            if (cr != 0) badges.addView(badge(context.getString(cr), true))
+            if (cr != 0) holder.badges.addView(badge(context.getString(cr), true))
             if (item.badge.isNotBlank()) {
-                if (badges.childCount > 0) badges.addView(View(context), LinearLayout.LayoutParams(1, dp(4)))
-                badges.addView(badge(item.badge, false))
+                holder.badges.addView(View(context), LinearLayout.LayoutParams(1, dp(4)))
+                holder.badges.addView(badge(item.badge, false))
             }
         }
 
