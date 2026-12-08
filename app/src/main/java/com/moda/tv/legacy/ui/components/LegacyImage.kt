@@ -34,20 +34,28 @@ object LegacyImage {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     fun load(url: String, view: ImageView, placeholderColor: Int = 0xFF15151C.toInt()) {
-        // tag 记住这个 imageview 当前该显示的 url：复用后回来的旧请求据此丢弃，避免串图
+        loadImpl(url, view, placeholderColor, preRound = true)
+    }
+
+    /** 给 RoundedImageView 用：位图原样设置，圆角由 View 绘制时按 dp 裁（避免缩放导致半径不一致）。 */
+    fun loadRaw(url: String, view: ImageView, placeholderColor: Int = 0xFF15151C.toInt()) {
+        loadImpl(url, view, placeholderColor, preRound = false)
+    }
+
+    private fun loadImpl(url: String, view: ImageView, placeholderColor: Int, preRound: Boolean) {
         view.tag = url
         view.setImageDrawable(null)
         view.setBackgroundColor(placeholderColor)
         if (url.isBlank()) return
         cache.get(url)?.let {
-            setRounded(view, it)
+            if (preRound) setRounded(view, it) else view.setImageBitmap(it)
             return
         }
         scope.launch {
             val bmp = withContext(Dispatchers.IO) { fetch(url) }
             if (bmp != null && view.tag == url) {
                 cache.put(url, bmp)
-                setRounded(view, bmp)
+                if (preRound) setRounded(view, bmp) else view.setImageBitmap(bmp)
             }
         }
     }

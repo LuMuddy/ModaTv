@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
 import com.moda.tv.legacy.ui.components.LegacyImage
+import com.moda.tv.legacy.ui.components.RoundedImageView
 import com.moda.tv.model.HomeTab
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
@@ -243,40 +244,27 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         setPadding(dp(8), dp(3), dp(8), dp(3))
     }
 
-    /** 全图铺满的卡片：高度按宽度 4:3，标题浮在图片底部，聚焦时整卡外圈加白框 */
-    private class PosterCard(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            setMeasuredDimension(w, w * 4 / 3)
-        }
-    }
-
     private inner class CardAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<CardAdapter.VH>() {
         private var items: List<VideoItem> = emptyList()
         fun submit(data: List<VideoItem>) { if (data == items) return; items = data; notifyDataSetChanged() }
 
-        inner class VH(val card: android.widget.FrameLayout, val poster: android.widget.ImageView, val title: TextView, val badges: LinearLayout, val border: View) : RecyclerView.ViewHolder(card)
+        inner class VH(val card: android.widget.FrameLayout, val poster: ImageView, val title: TextView, val badges: LinearLayout, val border: View) : RecyclerView.ViewHolder(card)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = android.widget.FrameLayout(context).apply {
-                isFocusable = true; isFocusableInTouchMode = true
+            val card = android.widget.FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
+            val poster = RoundedImageView(context).apply {
+                cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP
             }
-            // 图片铺满整张卡（PosterCard 决定 4:3 高度）
-            val poster = PosterCard(context).apply { scaleType = android.widget.ImageView.ScaleType.FIT_XY }
             card.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
-            // 底部渐变遮罩，保证标题可读
-            val scrim = View(context).apply { setBackgroundResource(R.drawable.legacy_scrim_bottom) }
-            card.addView(scrim, android.widget.FrameLayout.LayoutParams(MATCH, dp(96), Gravity.BOTTOM))
-            // 标题浮在图片上（底部）
             val title = TextView(context).apply {
                 setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, dp(12), dp(10))
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(12), 0, dp(12), dp(10))
+                setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
             }
             card.addView(title, android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
-            // 右上角标（分类蓝 + 榜位深）
             val badges = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
             card.addView(badges, android.widget.FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
-            // 聚焦外框（画在最上层）
             val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
             card.addView(border, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
             card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
@@ -288,7 +276,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
             holder.title.text = item.title
-            LegacyImage.load(item.thumbCover, holder.poster)
+            LegacyImage.loadRaw(item.thumbCover, holder.poster)
             holder.badges.removeAllViews()
             val cr = categoryRes(item.categoryType)
             if (cr != 0) holder.badges.addView(badge(context.getString(cr), true))

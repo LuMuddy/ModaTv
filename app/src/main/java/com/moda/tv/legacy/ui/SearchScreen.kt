@@ -23,6 +23,7 @@ import com.moda.tv.data.Repo
 import com.moda.tv.data.local.SearchHistoryStore
 import com.moda.tv.data.local.SearchHistoryStoreImpl
 import com.moda.tv.legacy.ui.components.LegacyImage
+import com.moda.tv.legacy.ui.components.RoundedImageView
 import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
@@ -202,25 +203,18 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         layoutParams = LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(10) }
     }
 
-    private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        init { scaleType = ImageView.ScaleType.FIT_XY }
-        override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
-    }
-
     private inner class ResultAdapter(private val onClick: (VideoItem) -> Unit) : RecyclerView.Adapter<ResultAdapter.VH>() {
         private var items: List<VideoItem> = emptyList()
         fun submit(d: List<VideoItem>) { if (d == items) return; items = d; notifyDataSetChanged() }
         inner class VH(val card: FrameLayout, val poster: ImageView, val title: TextView, val border: View) : RecyclerView.ViewHolder(card)
-
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
-            val poster = Poster(context)
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP }
             card.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
-            val scrim = View(context).apply { setBackgroundResource(R.drawable.legacy_scrim_bottom) }
-            card.addView(scrim, FrameLayout.LayoutParams(MATCH, dp(96), Gravity.BOTTOM))
             val title = TextView(context).apply {
                 setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12), 0, dp(12), dp(10))
+                setShadowLayer(6f, 0f, 2f, 0xCC000000.toInt())
             }
             card.addView(title, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
             val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
@@ -230,7 +224,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
             card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onClick(items[p]) }
             return vh
         }
-        override fun onBindViewHolder(holder: VH, position: Int) { val it2 = items[position]; holder.title.text = it2.title; LegacyImage.load(it2.thumbCover, holder.poster) }
+        override fun onBindViewHolder(holder: VH, position: Int) { val it2 = items[position]; holder.title.text = it2.title; LegacyImage.loadRaw(it2.thumbCover, holder.poster) }
         override fun getItemCount(): Int = items.size
     }
 
