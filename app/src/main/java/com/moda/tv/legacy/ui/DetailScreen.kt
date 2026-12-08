@@ -38,7 +38,7 @@ class DetailScreen(context: Context, vm: TvViewModel, private val dest: Dest.Det
     private val column = LinearLayout(context).apply { orientation = VERTICAL }
     private val cover = com.moda.tv.legacy.ui.components.RoundedImageView(context).apply {
         cornerDp = 14f
-        scaleType = ImageView.ScaleType.CENTER_CROP
+        scaleType = ImageView.ScaleType.FIT_XY
         setBackgroundResource(R.drawable.legacy_cover14)
     }
     private val titleView = TextView(context).apply {
