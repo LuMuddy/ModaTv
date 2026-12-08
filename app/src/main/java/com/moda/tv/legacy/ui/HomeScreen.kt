@@ -253,7 +253,7 @@ class HomeScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm) 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = android.widget.FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
             val poster = RoundedImageView(context).apply {
-                cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP
+                cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.CENTER_CROP
             }
             card.addView(poster, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
             val title = TextView(context).apply {

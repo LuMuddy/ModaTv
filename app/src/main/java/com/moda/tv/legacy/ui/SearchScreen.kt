@@ -209,7 +209,7 @@ class SearchScreen(context: Context, vm: TvViewModel) : LegacyScreen(context, vm
         inner class VH(val card: FrameLayout, val poster: ImageView, val title: TextView, val border: View) : RecyclerView.ViewHolder(card)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
-            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP }
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 360f / 260f; scaleType = ImageView.ScaleType.CENTER_CROP }
             card.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
             val title = TextView(context).apply {
                 setTextColor(0xFFFFFFFF.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); typeface = Typeface.DEFAULT_BOLD

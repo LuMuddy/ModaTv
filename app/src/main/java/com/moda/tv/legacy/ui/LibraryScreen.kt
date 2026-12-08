@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.moda.tv.R
 import com.moda.tv.legacy.ui.components.LegacyImage
+import com.moda.tv.legacy.ui.components.RoundedImageView
 import com.moda.tv.model.LibraryEntry
 import com.moda.tv.ui.Dest
 import com.moda.tv.ui.TvViewModel
@@ -143,11 +144,6 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    private class Poster(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
-        init { scaleType = ScaleType.FIT_XY }
-        override fun onMeasure(w: Int, h: Int) { val width = MeasureSpec.getSize(w); setMeasuredDimension(width, width * 4 / 3) }
-    }
-
     private class ProgressOverlay(context: Context) : View(context) {
         var fraction = 0f
         private val track = Paint().apply { color = 0xCC000000.toInt() }
@@ -162,16 +158,13 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
         private var items: List<LibraryEntry> = emptyList()
         fun submit(data: List<LibraryEntry>) { if (data == items) return; items = data; notifyDataSetChanged() }
 
-        inner class VH(val card: LinearLayout, val poster: ImageView, val title: TextView, val sub: TextView) : RecyclerView.ViewHolder(card)
+        inner class VH(val card: FrameLayout, val content: LinearLayout, val poster: ImageView, val title: TextView, val sub: TextView, val border: View) : RecyclerView.ViewHolder(card)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = LinearLayout(context).apply {
-                id = View.generateViewId()
-                orientation = VERTICAL; isFocusable = true; isFocusableInTouchMode = true
-                setBackgroundResource(R.drawable.legacy_card_normal)
-            }
+            val card = FrameLayout(context).apply { isFocusable = true; isFocusableInTouchMode = true }
+            val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.legacy_card_normal) }
             val cover = FrameLayout(context)
-            val poster = Poster(context)
+            val poster = RoundedImageView(context).apply { cornerDp = 12f; aspectRatio = 4f / 3f; scaleType = ImageView.ScaleType.CENTER_CROP }
             cover.addView(poster, FrameLayout.LayoutParams(MATCH, WRAP))
             if (kind == LibraryKind.History) cover.addView(ProgressOverlay(context), FrameLayout.LayoutParams(MATCH, dp(6), Gravity.BOTTOM))
             if (kind == LibraryKind.Completed) {
@@ -180,31 +173,30 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setBackgroundResource(R.drawable.bg_badge_blue); setPadding(dp(8), dp(2), dp(8), dp(2))
                 }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply { topMargin = dp(8); marginEnd = dp(8) })
             }
-            card.addView(cover, LinearLayout.LayoutParams(MATCH, WRAP))
-            val titleRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(2)) }
+            content.addView(cover, LinearLayout.LayoutParams(MATCH, WRAP))
+            val titleRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(2)) }
             val title = TextView(context).apply {
                 setTextColor(LegacyColors.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             }
             titleRow.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
             val del = TextView(context).apply {
-                id = View.generateViewId()
                 text = context.getString(R.string.lib_delete); setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setPadding(dp(10), dp(4), dp(10), dp(4)); isFocusable = true; isFocusableInTouchMode = true
-                setBackgroundColor(0)
+                setPadding(dp(10), dp(4), dp(10), dp(4)); isFocusable = true; isFocusableInTouchMode = true; setBackgroundColor(0)
             }
             del.setOnFocusChangeListener { v, has ->
                 v.setBackgroundResource(if (has) R.drawable.legacy_icon_focused else 0)
                 (v as TextView).setTextColor(if (has) LegacyColors.bg else LegacyColors.textDim)
             }
             titleRow.addView(del, LinearLayout.LayoutParams(WRAP, WRAP))
-            card.addView(titleRow, LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(titleRow, LinearLayout.LayoutParams(MATCH, WRAP))
             val sub = TextView(context).apply { setTextColor(LegacyColors.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(dp(12), 0, dp(12), dp(10)) }
-            card.addView(sub, LinearLayout.LayoutParams(MATCH, WRAP))
-            card.setOnFocusChangeListener { v, has -> v.setBackgroundResource(if (has) R.drawable.legacy_card_focused else R.drawable.legacy_card_normal) }
-            card.nextFocusRightId = del.id
-            del.nextFocusLeftId = card.id
-            val vh = VH(card, poster, title, sub)
+            content.addView(sub, LinearLayout.LayoutParams(MATCH, WRAP))
+            card.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
+            val border = View(context).apply { setBackgroundResource(R.drawable.legacy_card_border); visibility = View.GONE }
+            card.addView(border, FrameLayout.LayoutParams(MATCH, MATCH))
+            card.setOnFocusChangeListener { _, has -> border.visibility = if (has) View.VISIBLE else View.GONE }
+            val vh = VH(card, content, poster, title, sub, border)
             card.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) onOpen(items[p]) }
             del.setOnClickListener { val p = vh.adapterPosition; if (p != RecyclerView.NO_POSITION) deleteEntry(items[p]) }
             return vh
@@ -213,9 +205,9 @@ class LibraryScreen(context: Context, vm: TvViewModel, private val kind: Library
         override fun onBindViewHolder(holder: VH, position: Int) {
             val e = items[position]
             holder.title.text = e.title
-            LegacyImage.load(e.cover, holder.poster)
+            LegacyImage.loadRaw(e.cover, holder.poster)
             if (kind == LibraryKind.History) {
-                val cover = holder.card.getChildAt(0) as FrameLayout
+                val cover = holder.content.getChildAt(0) as FrameLayout
                 (cover.getChildAt(1) as? ProgressOverlay)?.fraction = if (e.durationMs > 0L) e.positionMs.toFloat() / e.durationMs else 0f
             }
             holder.sub.text = when (kind) {
