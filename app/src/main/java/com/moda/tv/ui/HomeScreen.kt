@@ -358,12 +358,11 @@ fun HomeScreen(
                 selectedTabFocus = tabFocus,
                 // 只有内容真的存在时才给「下」绑落点：加载/错误/空态那几屏没有可聚焦元素
                 downFocus = if (items.isEmpty()) null else entryFocus,
-                // 48 -> 40：剩下 8dp 交给 LazyRow 的 contentPadding，
-                // 让第一个 tab 聚焦放大时有地方可溢出（见 HomeTabRow 的说明）。
-                // 两者相加仍是 48dp，与工具栏、网格左边缘严格对齐。
+                // 外层 32dp + LazyRow 的 contentPadding 16dp = 48dp，
+                // 与工具栏、网格左边缘严格对齐；那 16dp 同时给首末 tab 的聚焦放大留出溢出空间。
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 40.dp, end = 40.dp),
+                    .padding(start = 32.dp, end = 32.dp),
             )
 
             // tab 栏与内容区之间只留很小一段：首行卡片上方已经有 gridScrollRoom(视口外)
@@ -713,15 +712,13 @@ private fun HomeTabRow(
     LazyRow(
         state = tabListState,
         /**
-         * 这个 8dp 是给「聚焦放大」留的溢出空间，不是审美留白，而且必须写在**视口之外**。
-         *
-         * 写成 contentPadding 时会出事：焦点按「右」推到最后一个 tab 再按「左」回来，
-         * 这 8dp 先被滚动吃掉——第一个 tab 与工具栏左缘差 8dp，
-         * 「推荐」左侧的圆角/描边还被 LazyRow 的视口切平（真机上就是这个现象）。
-         * 外层 40dp + 这里 8dp 仍是 48dp，第一个 tab 依旧与工具栏图标左对齐。
+         * 左右各 16dp 的 contentPadding 是给「聚焦放大 + 圆角描边」留的溢出空间：
+         * 首/末 tab 被 TvRowFocusScroll 停在离视口边 16dp 的位置，白框和圆角才不会被
+         * LazyRow 的视口切平（之前用 padding 缩视口，滚动到 offset 0 时首项仍贴视口边被切）。
+         * 外层 32dp + 这里 16dp = 48dp，第一个 tab 仍与工具栏图标左对齐。
          */
+        contentPadding = PaddingValues(horizontal = 16.dp),
         modifier = modifier
-            .railScrollRoom(8.dp)
             // hasFocus 覆盖整个子树：在 tab 之间移动时不会误判成"离开 tab 栏"
             .onFocusChanged { onBarFocused(it.hasFocus) },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
