@@ -70,7 +70,6 @@ import com.moda.tv.model.VideoItem
 import com.moda.tv.ui.components.ListMetrics
 import com.moda.tv.ui.components.TvFirstFocus
 import com.moda.tv.ui.components.gridScrollRoom
-import com.moda.tv.ui.components.railScrollRoom
 import com.moda.tv.ui.components.ActionButton
 import com.moda.tv.ui.components.appErrorText
 import com.moda.tv.ui.components.EmptyState
@@ -366,7 +365,12 @@ private fun IdlePanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(stringResource(R.string.search_history_title))
                 Spacer(Modifier.width(16.dp))
-                ActionButton(text = stringResource(R.string.search_clear_history), onClick = onClearHistory)
+                ActionButton(
+                    text = stringResource(R.string.search_clear_history),
+                    onClick = onClearHistory,
+                    // 这个按钮在纵向滚动容器里：放大只改绘制不改布局，白框上下沿会被视口切掉
+                    focusedScale = 1f,
+                )
             }
             Spacer(Modifier.height(4.dp))
             // R2：这条轨道也按整格跟焦（左右连按时焦点格不会跑到视口外）
@@ -376,10 +380,10 @@ private fun IdlePanel(
             LazyRow(
                 state = historyState,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                // 纵向 12dp 给聚焦放大留余量；横向 16dp 必须写在视口之外（见 railScrollRoom），
-                // 否则按「左」回到第一个词时这 16dp 已被滚掉，焦点框会贴住容器边。
+                // 只留纵向 12dp 给聚焦描边；横向不再加 railScrollRoom，
+                // 否则词条整体右移 16dp，与上方「搜索历史」标题左缘对不齐。
                 contentPadding = PaddingValues(vertical = 12.dp),
-                modifier = Modifier.fillMaxWidth().railScrollRoom(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(history, key = { _, word -> "h-$word" }) { index, word ->
                     WordChip(
@@ -428,13 +432,11 @@ private fun HotWordsCarousel(
         LazyRow(
             state = state,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            // 横向 16dp 同样必须在视口之外：这个列表还会自己 animateScrollToItem 回卷，
-            // 写在 contentPadding 里等于每次自动翻页都把余量吃掉一点
+            // 只留纵向 12dp；横向不加 railScrollRoom，词条与「热门」标题左缘对齐
             contentPadding = PaddingValues(vertical = 12.dp),
             // hasFocus 覆盖整个子树：在条目之间移动焦点时不会误判成「焦点离开」而重启轮播
             modifier = Modifier
                 .fillMaxWidth()
-                .railScrollRoom(16.dp)
                 .onFocusChanged { focused = it.hasFocus },
         ) {
             items(words, key = { word -> "w-$word" }) { word ->
