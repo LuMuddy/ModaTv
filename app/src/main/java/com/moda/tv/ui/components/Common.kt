@@ -251,7 +251,7 @@ object ListMetrics {
      * 网格顶边与它上方内容（tab 栏 / 标题）之间的余量。
      * 与 [ListBottomSafe] 一样必须落在视口之外，见 [gridScrollRoom]。
      */
-    val GridTopRoom: Dp = 8.dp
+    val GridTopRoom: Dp = 2.dp
 
     /**
      * 标准网格内边距 = 规则 1 + 规则 2。

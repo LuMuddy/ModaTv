@@ -220,7 +220,7 @@ fun CompletedScreen(
             )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
 
         if (entries.isEmpty()) {
             // 两行文案的换行写在 string 资源里（lib_done_empty），
@@ -235,7 +235,7 @@ fun CompletedScreen(
                 // gridScrollRoom：上下各让一档**视口之外**的余量，末行焦点描边的下沿才不被切平
                 modifier = Modifier.fillMaxWidth().weight(1f).gridScrollRoom(),
                 // 同历史页：顶部余量写进 contentPadding 才不会被焦点滚动吃掉
-                contentPadding = ListMetrics.gridContentPadding(top = 12.dp, side = 20.dp),
+                contentPadding = ListMetrics.gridContentPadding(top = 8.dp, side = 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 // 纵向缝隙由每项的 10dp 余量提供，这里不再叠加
                 verticalArrangement = Arrangement.spacedBy(0.dp),

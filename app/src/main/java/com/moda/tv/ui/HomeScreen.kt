@@ -366,7 +366,9 @@ fun HomeScreen(
                     .padding(start = 40.dp, end = 40.dp),
             )
 
-            Spacer(Modifier.height(12.dp))
+            // tab 栏与内容区之间只留很小一段：首行卡片上方已经有 gridScrollRoom(视口外)
+            // + contentPadding(视口内) + 卡片自身 10dp 余量，这里再加 12dp 会空出一大条。
+            Spacer(Modifier.height(4.dp))
 
             // 内容区必须用 weight(1f) 吃掉"剩余"高度。
             // 用 fillMaxSize() 是个坑：Column 给非 weight 子项的 maxHeight 是整列高度，
@@ -892,7 +894,7 @@ private fun RecommendContent(
         // 顶部 12dp 必须留在 contentPadding（视口之内）：焦点滚动会把被聚焦项顶到视口边，
         // 写在外面的留白它根本用不上，于是首行卡片聚焦放大后上沿被视口切平
         //（"光标向下再向上，光标有一部分被吃了"就是这么来的）。
-        contentPadding = ListMetrics.gridContentPadding(top = 12.dp),
+        contentPadding = ListMetrics.gridContentPadding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         // 纵向缝隙由每项自己的 10dp 余量提供（2×10=20dp），这里不再叠加
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -1043,7 +1045,7 @@ private fun CategoryGrid(
         // 顶部 12dp 必须留在 contentPadding（视口之内）：焦点滚动会把被聚焦项顶到视口边，
         // 写在外面的留白它根本用不上，于是首行卡片聚焦放大后上沿被视口切平
         //（"光标向下再向上，光标有一部分被吃了"就是这么来的）。
-        contentPadding = ListMetrics.gridContentPadding(top = 12.dp),
+        contentPadding = ListMetrics.gridContentPadding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         // 同推荐页：纵向缝隙由项自身的 10dp 余量提供
         verticalArrangement = Arrangement.spacedBy(0.dp),
