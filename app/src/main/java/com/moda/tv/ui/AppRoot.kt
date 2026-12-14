@@ -67,18 +67,31 @@ fun AppRoot() {
     val session by vm.authSession.collectAsStateWithLifecycle()
     val exitApp: () -> Unit = { (context as? Activity)?.finish() }
 
-    // 仅 debug：无遥控/无扫码环境下用 intent 深链直接进某部剧（--es dbg_cid / --es dbg_vid），
-    // 便于在模拟器上走查播放/分片。release 里 BuildConfig.DEBUG=false，整段不生效。
+    // 仅 debug：无遥控/无扫码环境下用 intent 深链直接进页面，便于模拟器走查。
+    //   --es dbg_route history|favorites|completed|search
+    //   --es dbg_cid <cid> [--es dbg_vid <vid>]   （直接进详情/播放）
+    // release 里 BuildConfig.DEBUG=false，整段不生效。
     var debugIntentHandled by remember { mutableStateOf(false) }
     LaunchedEffect(vm.authReady, session) {
         if (!BuildConfig.DEBUG || debugIntentHandled) return@LaunchedEffect
         if (!vm.authReady || session == null) return@LaunchedEffect
-        val intent = (context as? Activity)?.intent
-        val cid = intent?.getStringExtra("dbg_cid")?.trim().orEmpty()
-        if (cid.isBlank()) return@LaunchedEffect
+        val intent = (context as? Activity)?.intent ?: return@LaunchedEffect
+        val route = intent.getStringExtra("dbg_route")?.trim().orEmpty()
+        val cid = intent.getStringExtra("dbg_cid")?.trim().orEmpty()
+        if (route.isBlank() && cid.isBlank()) return@LaunchedEffect
         debugIntentHandled = true
-        val vid = intent?.getStringExtra("dbg_vid")?.trim().orEmpty()
-        if (vid.isBlank()) vm.push(Dest.Detail(cid, "")) else vm.push(Dest.Player(cid, vid, "", 0))
+        when (route) {
+            "history" -> vm.push(Dest.History)
+            "favorites" -> vm.push(Dest.Favorites)
+            "completed" -> vm.push(Dest.Completed)
+            "search" -> vm.push(Dest.Search)
+            else -> {
+                if (cid.isNotBlank()) {
+                    val vid = intent.getStringExtra("dbg_vid")?.trim().orEmpty()
+                    if (vid.isBlank()) vm.push(Dest.Detail(cid, "")) else vm.push(Dest.Player(cid, vid, "", 0))
+                }
+            }
+        }
     }
 
     // —— 下面三样是「更新检查」的全部运行时依赖，故意挂在授权门之外 ——
