@@ -24,7 +24,10 @@ internal object LibraryJson {
             sb.append("\"updatedAt\":").append(e.updatedAt).append(',')
             // 布尔写成 JSON 的 true/false（不加引号）：与旧数据的差别只有这一个键，
             // 旧版本读到未知键会走 skipValue()，因此新数据在老版本上至少还能读回其它字段
-            sb.append("\"completed\":").append(e.completed)
+            sb.append("\"completed\":").append(e.completed).append(',')
+            // 分片档续播定位：整片档为空串 / 0；旧版本读到这两个键同样走 skipValue()
+            sb.append("\"fno\":").str(e.fno).append(',')
+            sb.append("\"seg\":").append(e.seg)
             sb.append('}')
         }
         sb.append(']')
@@ -141,13 +144,16 @@ internal object LibraryJson {
             var updatedAt = 0L
             // 旧数据没有这个键，缺省就是 false——向后兼容靠这一行，不要改成必填
             var completed = false
+            // 旧数据同样没有这两个键：缺省空串 / 0，等同于整片档
+            var fno = ""
+            var seg = 0
             ws()
             expect('{')
             ws()
             if (peek() == '}') {
                 i++
                 return LibraryEntry(
-                    cid, vid, title, cover, episodeIndex, positionMs, durationMs, updatedAt, completed,
+                    cid, vid, title, cover, episodeIndex, positionMs, durationMs, updatedAt, completed, fno, seg,
                 )
             }
             while (true) {
@@ -166,13 +172,15 @@ internal object LibraryJson {
                     "durationMs" -> durationMs = asLong()
                     "updatedAt" -> updatedAt = asLong()
                     "completed" -> completed = asBool()
+                    "fno" -> fno = asString()
+                    "seg" -> seg = asLong().toInt()
                     else -> skipValue()
                 }
                 ws()
                 when (next()) {
                     ',' -> Unit
                     '}' -> return LibraryEntry(
-                        cid, vid, title, cover, episodeIndex, positionMs, durationMs, updatedAt, completed,
+                        cid, vid, title, cover, episodeIndex, positionMs, durationMs, updatedAt, completed, fno, seg,
                     )
                     else -> fail()
                 }

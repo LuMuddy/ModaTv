@@ -552,12 +552,15 @@ object Repo {
     /**
      * 档位 → 播放直链（内部拼文件名再打 vkey）。
      *
+     * [seg] 是分片档的片号（1 起）：普通整片传 -1，分片档传当前要播的第几片。
+     * 默认 -1 保持既有调用点不变——只有播放页真正接入分片后才会显式传片号。
+     *
      * [blacklistOnFail] 是给「直链过期后原地刷新」那条路的旁路（TvViewModel.refreshPlayLink）：
      * 那次请求要的是用户**正在看**的这一档，一次网络抖动把它拉黑，清晰度列表里就凭空少一档，
      * 还会顺手把下一次选档降级。刷新失败应该保持原状态，而不是把档位判死。
      */
-    suspend fun playLink(tier: Tier, blacklistOnFail: Boolean = true): PlayLink =
-        playLinkSeg(tier, -1, blacklistOnFail)
+    suspend fun playLink(tier: Tier, seg: Int = -1, blacklistOnFail: Boolean = true): PlayLink =
+        playLinkSeg(tier, seg, blacklistOnFail)
 
     /** 老片分片档的第 seg 片直链 */
     suspend fun playLinkSeg(tier: Tier, seg: Int, blacklistOnFail: Boolean = true): PlayLink {

@@ -95,8 +95,20 @@ data class Tier(
     val defn: String = "",
     val res: String = "",
     val available: Boolean = true,
+    /**
+     * 分片档总片数（info.dtiers[].fc）：>1 即分片档，0 表示普通整片。
+     */
     val segCount: Int = 0,
+    /**
+     * 每片的精确时长（秒，info.dtiers[].segs）。整片档为空表。
+     *
+     * 用它算整集时长与「当前第几片」，播放器据此把片内进度换算成整集进度；
+     * 与 [segCount] 同源，只有分片档才非空。
+     */
+    val segs: List<Double> = emptyList(),
 ) {
+    /** 是否分片档：fc>1 且拿到了每片时长。普通整片一律 false，保持现有行为 */
+    val isSegmented: Boolean get() = segCount > 1 && segs.size >= segCount
     /**
      * 只回答「用哪条资源 / 哪段上游文本」，不返回成品句子。
      * 句子由 UI 侧的 tierNameText 用 stringResource 取；不要在这里另写一份
@@ -173,4 +185,12 @@ data class LibraryEntry(
     val durationMs: Long = 0,
     val updatedAt: Long = 0,
     val completed: Boolean = false,
+    /**
+     * 分片档续播定位：档位 fno（如 "209"）与片号（1 起）。整片档为空串 / 0。
+     *
+     * 分片档的 positionMs 是**片内**进度，只有带上 fno+seg 才能签回同一条直链、
+     * 从正确的那一片续起；旧数据没有这两个键时落空串 / 0，等同于整片档。
+     */
+    val fno: String = "",
+    val seg: Int = 0,
 )

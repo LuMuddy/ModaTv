@@ -18,8 +18,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -310,20 +315,30 @@ fun PlayerOsd(
                     Text(formatClock(positionMs), style = TvCaption, color = ModaColors.Text)
                     Text(" / " + formatClock(durationMs), style = TvCaption)
                     Spacer(Modifier.width(14.dp))
-                    slots.forEach { slot ->
-                        OsdButton(
-                            label = slotLabel(
-                                slot,
-                                selectedTier,
-                                settings,
-                                effectiveCore,
-                                effectiveDecoder,
-                                introMs,
-                                outroMs,
-                            ),
-                            focused = focusedSlot == slot,
-                        )
-                        Spacer(Modifier.width(6.dp))
+                    // 槽位可能多到一屏放不下（分片档会多出「分片」一格）。
+                    // 用横向懒加载条而不是一整排写死：超宽时能滚动，且始终把当前焦点那格滚进视口，
+                    // 否则最后几格（如「片尾」）会被裁到屏幕外，用户根本看不到、也选不到。
+                    val slotState = rememberLazyListState()
+                    LaunchedEffect(focusedSlot, slots) {
+                        val idx = slots.indexOf(focusedSlot)
+                        if (idx >= 0) slotState.animateScrollToItem(idx)
+                    }
+                    LazyRow(state = slotState, modifier = Modifier.weight(1f)) {
+                        itemsIndexed(slots) { i, slot ->
+                            OsdButton(
+                                label = slotLabel(
+                                    slot,
+                                    selectedTier,
+                                    settings,
+                                    effectiveCore,
+                                    effectiveDecoder,
+                                    introMs,
+                                    outroMs,
+                                ),
+                                focused = focusedSlot == slot,
+                            )
+                            if (i != slots.lastIndex) Spacer(Modifier.width(6.dp))
+                        }
                     }
                 }
             }

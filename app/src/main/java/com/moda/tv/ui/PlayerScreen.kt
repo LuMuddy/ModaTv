@@ -288,6 +288,13 @@ private fun coreKeyOf(core: PlayerCore): String = when (core) {
     PlayerCore.Exo -> "exo"
 }
 
+/** 前 [seg]-1 片累计时长（ms），与 TvViewModel 的分片换算同一口径 */
+private fun segOffsetMsOf(segs: List<Double>, seg: Int): Long {
+    var sum = 0.0
+    for (i in 0 until (seg - 1).coerceAtLeast(0).coerceAtMost(segs.size)) sum += segs[i]
+    return (sum * 1000).toLong()
+}
+
 /**
  * 视频渲染面。
  *
@@ -387,8 +394,19 @@ fun PlayerScreen(
     // 当前正在播的集号（Episode.index），用于浮层高亮
     currentEpisodeIndex: Int = 1,
     onSelectEpisode: (Episode) -> Unit = {},
+    // ---- 分片档（普通整片 isSeg=false，其余字段不参与）----
+    // 当前是否分片档、第几片（1 起）、总片数、每片时长（秒）。
+    // 分片对用户完全透明：这些只用于把片内进度换算成整集进度、自动接片，不显示任何分片 UI。
+    isSeg: Boolean = false,
+    seg: Int = 1,
+    segTotal: Int = 0,
+    segDurs: List<Double> = emptyList(),
 ) {
     val context = LocalContext.current
+    // 分片档：当前片之前的累计时长（片内→整集），以及整集总时长。
+    // 普通整片两者都退化成 0，下面所有换算即恒等，不影响原逻辑。
+    val segBaseMs = if (isSeg) segOffsetMsOf(segDurs, seg) else 0L
+    val segWholeMs = if (isSeg && segDurs.size >= segTotal) (segDurs.sum() * 1000).toLong() else 0L
     // 重试即换 key 重建引擎：播放器进入错误态后内部状态不可靠
     var attempt by remember { mutableIntStateOf(0) }
     // 默认走 MP4 直链：它严格对应所选档位；hls_url 是服务端固定档的整片流，画质与所选档位无关
@@ -517,8 +535,8 @@ fun PlayerScreen(
      * 刻意**不把 url 放进 key**：换清晰度会改 url，而那时 startPositionMs 已被改写成
      * 当前进度，重新取快照会把「没播过」错判成「播过」。
      */
-    val initialStartMs = remember(cid, episodeLabel) { startPositionMs }
-    val hasPlayedBefore = initialStartMs >= HasPlayedThresholdMs
+    val initialStartWholeMs = remember(cid, episodeLabel) { segBaseMs + startPositionMs }
+    val hasPlayedBefore = initialStartWholeMs >= HasPlayedThresholdMs
 
     // 写盘统一走这里：UI 立刻生效，持久化异步跟上，不阻塞按键响应
     val scope = rememberCoroutineScope()
@@ -580,6 +598,9 @@ fun PlayerScreen(
      * ON_STOP 记下离开时刻，ON_START 判这次离开是否超过 [StaleLinkThresholdMs]。
      */
     val staleUrl = rememberUpdatedState(onStaleUrl)
+    // 当前最新播放地址：onDispose 里要判断「这次引擎销毁是不是换地址（换档/换片/换集）」。
+    // 换地址时不能把上一片的实时进度写进 resumeFrom，否则新片一开播就落在片尾。
+    val currentPlayUrl by rememberUpdatedState(playUrl)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         var leftAtMs = 0L
@@ -906,11 +927,17 @@ fun PlayerScreen(
         engine.listener = listener
         onDispose {
             // 退出/换内核前补一次进度，外部据此写播放记录。
-            // 引擎已出错时位置可能是 0，别覆盖断点
+            // 引擎已出错时位置可能是 0，别覆盖断点。
+            // resumeFrom 存片内位置（引擎重建要用）；上报给 VM 的是整集进度。
             val last = engine.positionMs
             val dur = engine.durationMs
-            if (last > 0L) resumeFrom = last
-            onProgress(resumeFrom, dur)
+            // 只有「同一个地址内部重建」（重试 / 换内核）才用实时进度续播；
+            // 换地址（换档 / 换片 / 换集 / 刷新直链 / 回退 HLS）时，新地址的起点由 VM 给的
+            // startPositionMs 决定——这里若也写 resumeFrom，会把上一片末尾塞进新片，新片一开播就"结束"。
+            val sameUrl = playUrl == currentPlayUrl
+            if (last > 0L && sameUrl) resumeFrom = last
+            // 进度上报始终用刚采到的 last（旧地址的真实进度），别用可能已被重置的 resumeFrom
+            onProgress(segBaseMs + (if (last > 0L) last else 0L), if (segWholeMs > 0L) segWholeMs else dur)
             // 先摘 listener 再 release：release 期间可能同步回调，那时本页可能已在销毁
             engine.listener = null
             engine.release()
@@ -948,20 +975,24 @@ fun PlayerScreen(
         // 这里只是前置闸：上报过一次就不再重复上报，省掉每秒一次的无效调用。
         var completedReported = false
         while (true) {
-            positionMs = engine.positionMs
-            durationMs = engine.durationMs
-            bufferedMs = engine.bufferedMs
+            // 引擎给的是**片内**进度；对上层（OSD/弹幕/完成线/片头片尾跳过）统一换整集时间。
+            // 普通整片 segBaseMs/segWholeMs 都为 0，下面就是原样。
+            val engPos = engine.positionMs
+            positionMs = segBaseMs + engPos
+            durationMs = if (segWholeMs > 0L) segWholeMs else engine.durationMs
+            bufferedMs = if (isSeg) segBaseMs + engine.bufferedMs else engine.bufferedMs
 
-            // 片头/片尾的有效值都依赖片长（可信性判定要按片长比例），
-            // duration 一开始是 0 时一律按「没记录」处理；若把这次空算记成
-            // 「已经判定过」，片长真正到了也不会再跳一次。所以整段都放在这个 if 里。
-            if (durationMs > 0L) {
+            // 片头/片尾的有效值都依赖片长（可信性判定要按片长比例）。
+            // 判「引擎已就绪」必须用 engine.durationMs：分片档的整集时长 segWholeMs 一开始就 >0，
+            // 拿它当就绪信号会让片头 seek 在 prepare 之前打空，之后 introDone 置位就再也不跳了。
+            if (engine.durationMs > 0L) {
+                val markDurMs = if (segWholeMs > 0L) segWholeMs else engine.durationMs
                 // 片头先算，因为它还要给片尾当参照（片尾不能压在片头 MIN_GAP_MS 以内）。
                 // 每轮重算而不是缓存：片长可能在起播后继续被修正（HLS 估算时长误差），
                 // 缓存下来的旧比例会让片尾点落在错的位置。两个函数都是纯函数，开销可忽略。
                 val effectiveIntro = IntroOutroRules.effectiveIntro(
                     liveMarks.introMs,
-                    durationMs,
+                    markDurMs,
                 )
 
                 if (!introDone) {
@@ -973,7 +1004,8 @@ fun PlayerScreen(
                             effectiveIntroMs = effectiveIntro,
                         )
                     ) {
-                        engine.seekTo(effectiveIntro)
+                        // 片头标记是整集时间；seek 目标要换回当前片的片内位置
+                        engine.seekTo((effectiveIntro - segBaseMs).coerceAtLeast(0L))
                         positionMs = effectiveIntro
                     }
                 }
@@ -984,7 +1016,7 @@ fun PlayerScreen(
                 // 而「算看完」始终由下面的 95% 那条路负责，与跳不跳无关。
                 val outro = IntroOutroRules.effectiveOutroWithIntro(
                     recordedMs = liveMarks.outroMs,
-                    durationMs = durationMs,
+                    durationMs = markDurMs,
                     introMs = effectiveIntro,
                 )
                 if (outro > 0L && !outroFired &&
@@ -1000,7 +1032,7 @@ fun PlayerScreen(
                     // 这样 95% 与跳片尾两条来源共用同一个落点，去重仍只由 VM 负责。
                     if (!completedReported) {
                         completedReported = true
-                        onProgress(durationMs, durationMs)
+                        onProgress(markDurMs, markDurMs)
                     }
                     onEnded()
                     // 这里**不能 return**：这个循环同时负责每秒一次进度上报，
@@ -1010,9 +1042,9 @@ fun PlayerScreen(
 
                 // 走满 95% 也结算一次，与上面是两条独立的路；
                 // completedReported 保证同一集不会两条路各报一次
-                if (!completedReported && IntroOutroRules.isCompleted(positionMs, durationMs)) {
+                if (!completedReported && IntroOutroRules.isCompleted(positionMs, markDurMs)) {
                     completedReported = true
-                    onProgress(positionMs, durationMs)
+                    onProgress(positionMs, markDurMs)
                 }
             }
 
@@ -1098,16 +1130,21 @@ fun PlayerScreen(
     // 快进/快退时不要弹整块 OSD：用户只是想跳一段，不需要看到所有菜单。
     // 改为一个居中飘出的箭头 + 累计秒数，松手后自然消失，画面保持干净。
     fun seekBy(deltaMs: Long) {
-        val from = engine.positionMs
-        val target = (from + deltaMs)
+        // 引擎只认片内位置；OSD/按键用整集时间。分片档只在**当前片内**快进快退，
+        // 跨片交给分片面板/连播（一次快进键跨片会引起多次换链，不适合放在这里）。
+        val fromLocal = engine.positionMs
+        val fromWhole = segBaseMs + fromLocal
+        val wholeDur = if (segWholeMs > 0L) segWholeMs else engine.durationMs
+        val targetWhole = (fromWhole + deltaMs)
             .coerceAtLeast(0L)
-            .let { if (durationMs > 0) it.coerceAtMost(durationMs) else it }
-        // 累计的是「实际跳了多远」，不是按键请求的距离：片头/片尾被夹住时按 10 秒只走 3 秒，
-        // 提示却报 10 秒就是在骗人。实际位移为 0 就别 seek，也别刷新提示——到头了不该再飘数字。
-        val actual = target - from
+            .let { if (wholeDur > 0L) it.coerceAtMost(wholeDur) else it }
+        val localLimit = if (engine.durationMs > 0L) engine.durationMs else Long.MAX_VALUE
+        val targetLocal = (targetWhole - segBaseMs).coerceIn(0L, localLimit)
+        // 累计的是「实际跳了多远」：被片边界夹住时实际位移可能远小于按键请求
+        val actual = (segBaseMs + targetLocal) - fromWhole
         if (actual == 0L) return
-        engine.seekTo(target)
-        positionMs = target
+        engine.seekTo(targetLocal)
+        positionMs = segBaseMs + targetLocal
         seekAccumMs += actual
         seekHintTick++
     }
@@ -1173,7 +1210,8 @@ fun PlayerScreen(
      * 重新按一次就是重新量一遍：把记录改成现在的位置。
      */
     fun recordMark(isIntro: Boolean) {
-        val now = engine.positionMs
+        // 片头/片尾按**整集**时间记录（按 cid 存、不分集）：分片档要把前面各片时长加回来
+        val now = segBaseMs + engine.positionMs
         // 0 秒没有意义：既不能当标记跳，写进去也只是个空记录
         if (now <= 0L) return
         marks = if (isIntro) marks.copy(introMs = now) else marks.copy(outroMs = now)

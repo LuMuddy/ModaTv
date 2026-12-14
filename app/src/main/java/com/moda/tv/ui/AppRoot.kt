@@ -67,6 +67,20 @@ fun AppRoot() {
     val session by vm.authSession.collectAsStateWithLifecycle()
     val exitApp: () -> Unit = { (context as? Activity)?.finish() }
 
+    // 仅 debug：无遥控/无扫码环境下用 intent 深链直接进某部剧（--es dbg_cid / --es dbg_vid），
+    // 便于在模拟器上走查播放/分片。release 里 BuildConfig.DEBUG=false，整段不生效。
+    var debugIntentHandled by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.authReady, session) {
+        if (!BuildConfig.DEBUG || debugIntentHandled) return@LaunchedEffect
+        if (!vm.authReady || session == null) return@LaunchedEffect
+        val intent = (context as? Activity)?.intent
+        val cid = intent?.getStringExtra("dbg_cid")?.trim().orEmpty()
+        if (cid.isBlank()) return@LaunchedEffect
+        debugIntentHandled = true
+        val vid = intent?.getStringExtra("dbg_vid")?.trim().orEmpty()
+        if (vid.isBlank()) vm.push(Dest.Detail(cid, "")) else vm.push(Dest.Player(cid, vid, "", 0))
+    }
+
     // —— 下面三样是「更新检查」的全部运行时依赖，故意挂在授权门之外 ——
     //
     // 它们原来长在 AuthorizedContent 里，只有已授权、界面真的上屏了才跑。
@@ -579,6 +593,11 @@ private fun PlayerRoute(vm: TvViewModel) {
             episodes = state.episodes,
             currentEpisodeIndex = state.episodeIndex,
             onSelectEpisode = { episode -> vm.selectEpisodeFromPlayer(state.cid, episode) },
+            // 分片档：当前片/总片数/每片时长（仅用于整集时间换算与自动接片，不展示）
+            isSeg = state.isSeg,
+            seg = state.seg,
+            segTotal = state.segTotal,
+            segDurs = state.segDurs,
         )
     }
 }

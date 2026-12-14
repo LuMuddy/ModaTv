@@ -172,7 +172,22 @@ internal object Parser {
                 res = d.optString("res"),
                 available = true,
                 segCount = d.optInt("fc", 0),
+                segs = doubleList(d.optJSONArray("segs")),
             )
+        }
+        // 「整片」档（defn=p5、没有分辨率）对用户没有意义：分片档本来就静默拼成一集播放，
+        // 再摆一个「整片」只会让人以为要手动切换。过滤掉；但若它是唯一档位就保留，避免无可选。
+        val meaningful = out.filterNot { it.defn == "p5" && it.res.isBlank() }
+        return if (meaningful.isNotEmpty()) meaningful else out
+    }
+
+    /** segs 是每片时长（秒），可能是整数或小数；缺项/坏项直接跳过 */
+    private fun doubleList(arr: JSONArray?): List<Double> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        val out = ArrayList<Double>(arr.length())
+        for (i in 0 until arr.length()) {
+            val v = arr.optDouble(i, Double.NaN)
+            if (!v.isNaN() && v > 0.0) out += v
         }
         return out
     }
